@@ -1124,9 +1124,121 @@ function gpGlbCarMat(T,SM,cid,nm,base,val,own,vk){   // per-car material: the mo
   return SM.carMats[k];}
 function gpVcMat(m,shared){if(!m||m.vertexColors)return m;if(!shared){m.vertexColors=true;m.needsUpdate=true;return m;}
   if(!m.userData.vc){const c=m.clone();c.vertexColors=true;c.userData=Object.assign({},m.userData);c.userData.vcOf=1;m.userData.vc=c;}return m.userData.vc;}
+// Falcon rear panel. The sampled cross-section follows the GLB out around both wings.
+// The lens texture carries the smoked surround, six separate light guides and running strip.
+// One material per driver lets the brake circuits brighten independently in online races.
+function gpFalconTail(T,body,SM){
+  if(!SM.panel){
+    const panel=new T.PlaneGeometry(1.76,0.155,44,2),P=panel.attributes.position;
+    for(let i=0;i<P.count;i++){
+      const x=P.getX(i),u=Math.abs(x),y=P.getY(i),corner=Math.max(0,u-0.77);
+      P.setXYZ(i,-x,0.745+y+0.02*u*u,-2.118+0.25*u*u+9*corner*corner+0.38*y);
+    }
+    panel.computeVertexNormals();SM.panel=panel;
+    SM.ledMap=gpCanvasTex(1024,96,(x,w,h)=>{
+      const glass=x.createLinearGradient(0,0,0,h);
+      [[0,"#79808c"],[0.07,"#351822"],[0.31,"#100d17"],[0.9,"#1c0e17"],[1,"#4b2224"]].forEach(a=>glass.addColorStop(...a));
+      x.fillStyle=glass;x.fillRect(0,0,w,h);
+      x.fillStyle="#790014";x.fillRect(0,39,w,20);x.fillStyle="#ff0424";x.fillRect(0,43,w,10);
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        const a=w/2+side*(290+i*79)-36;
+        x.fillStyle="#090815";x.fillRect(a-4,12,80,72);
+        x.fillStyle="#9f0017";x.fillRect(a,17,72,62);x.fillStyle="#ff0928";x.fillRect(a+4,22,64,50);
+        x.fillStyle="#ff7b55";x.fillRect(a+6,26,60,10);x.fillStyle="#ae0318";x.fillRect(a+6,47,60,11);
+        x.fillStyle="#ff3941";x.fillRect(a+5,61,62,8);
+      }
+    });
+    // Four rolled steel lips with dark bores and a ribbed diffuser, merged into one draw.
+    const parts=[],add=(g,c)=>parts.push({g,c:gpLin(c)});
+    for(const x of [-0.525,-0.346,0.346,0.525]){
+      const z=Math.abs(x)>0.4?-2.15:-2.18;
+      add(new T.CylinderGeometry(0.085,0.085,0.17,24,1,true).rotateX(Math.PI/2).translate(x,0.366,z+0.085),"#818999");
+      add(new T.TorusGeometry(0.078,0.011,6,28).translate(x,0.366,z),"#f7f9ff");
+      add(new T.CircleGeometry(0.078,28).rotateY(Math.PI).translate(x,0.366,z+0.008),"#090911");
+    }
+    for(let i=0;i<5;i++)add(new T.BoxGeometry(0.5,0.009,0.035).translate(0,0.31+i*0.029,-2.11),"#4e535e");
+    SM.tips=gpMerge(T,parts);SM.steel=new T.MeshStandardMaterial({vertexColors:true,roughness:0.24,metalness:0.72,envMapIntensity:1.45});
+    SM.steel.userData.lin=1;
+  }
+  const m=new T.MeshBasicMaterial({map:SM.ledMap,toneMapped:false});
+  m.userData.lin=1;
+  // Lift just the red light guides, leaving the smoked surround dark.
+  m.userData.brake={value:0};
+  m.onBeforeCompile=sh=>{
+    sh.uniforms.brake=m.userData.brake;
+    sh.fragmentShader="uniform float brake;\n"+sh.fragmentShader.replace("#include <map_fragment>",`
+      #include <map_fragment>
+      float led=smoothstep(0.42,0.89,diffuseColor.r-diffuseColor.b);
+      diffuseColor.rgb+=led*brake*vec3(0.5,0.32,0.105);`);
+  };
+  body.add(new T.Mesh(SM.panel,m),new T.Mesh(SM.tips,SM.steel));
+  return m;
+}
+// Cut a few circumferential channels into the rubber shading in wheel-local space.
+// No additional wheel meshes, textures or draw calls.
+function gpRubber(m){
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader="varying float axle;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\naxle=position.x;");
+    sh.fragmentShader="varying float axle;\n"+sh.fragmentShader.replace("#include <roughnessmap_fragment>",
+      "#include <roughnessmap_fragment>\nfloat groove=1.0-smoothstep(0.025,0.115,abs(fract(axle*16.0)-0.5));diffuseColor.rgb*=1.0-0.78*groove;roughnessFactor=mix(0.68,1.0,groove);");
+  };
+  m.customProgramCacheKey=()=>"gpTyre";
+}
+// The scenery shadow map is static. Project the moving chassis and roof onto a single
+// soft-edged quad, using the car transform to keep sunlight fixed as the driver turns.
+function gpSunShadow(T,S,D,sun){
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    uniforms:{sun:{value:sun},size:{value:new T.Vector3(S.w*0.49,S.len*0.45,Math.min(2.3,D.roofY||1.3))}},
+    vertexShader:`uniform vec3 sun,size;
+      varying vec2 p,offset;
+      void main(){
+        vec3 localSun=sun*mat3(modelMatrix);
+        offset=-localSun.xz*size.z/max(0.19,localSun.y);
+        p=offset*0.5+position.xz*(size.xy+0.5*abs(offset)+0.55);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p.x,0.054,p.y,1.0);
+      }`,
+    fragmentShader:`uniform vec3 size;
+      varying vec2 p,offset;
+      float box(vec2 v,vec2 b){
+        vec2 d=abs(v)-b+0.36;
+        return length(max(d,0.0))+min(max(d.x,d.y),0.0)-0.36;
+      }
+      void main(){
+        float d=min(box(p-offset*0.18,size.xy),box(p-offset*0.54,size.xy));
+        d=min(d,box(p-offset*0.91,size.xy*vec2(0.79,0.57)));
+        gl_FragColor=vec4(0.065,0.076,0.125,0.48*(1.0-smoothstep(-0.32,0.49,d)));
+      }`});
+  const plane=new T.Mesh(new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),mat);
+  plane.frustumCulled=false;plane.renderOrder=-1;return plane;
+}
 function gpBuildGlbCar(T,car,src,paint,shared){
   const D=GP_GLB[car.id],S=Object.assign({},GP_SHAPE[car.type]||GP_SHAPE.super,D.S||{}),SM=gpGlbShared(T,shared),g=new T.Group(),root=src.clone(true);g.add(root);
-  const paintM=gpGlbPaint(paint,car.fin);let stripe=SM.stripe;if(gpUpLight(paint)){stripe=SM.stripe.clone();stripe.color.copy(gpLin("#d1121c"));stripe.userData.lin=1;}
+  const paintM=gpGlbPaint(paint,car.fin);
+  const real=shared.realRace,hero=real&&car.id==="falcon";
+  if(real){
+    const shade=paintM.onBeforeCompile;
+    paintM.userData.cover={value:0};
+    paintM.onBeforeCompile=sh=>{
+      shade(sh);
+      sh.uniforms.canopy=paintM.userData.cover;
+      sh.fragmentShader="uniform float canopy;\n"+sh.fragmentShader;
+      sh.fragmentShader=sh.fragmentShader.replace("#include <tonemapping_fragment>",`
+        float edge=1.0-clamp(dot(normalize(vViewPosition),normal),0.0,1.0);
+        float sky=clamp(inverseTransformDirection(normal,viewMatrix).y+0.18,0.0,1.0);
+        gl_FragColor.rgb+=vec3(0.52,0.235,0.09)*sky*edge*edge*edge;
+        gl_FragColor.rgb*=mix(vec3(1.0),vec3(0.46,0.59,0.81),canopy);
+        #include <tonemapping_fragment>`);
+    };
+    paintM.customProgramCacheKey=()=>"gpSunsetPaint";
+    paintM.roughness*=0.78;paintM.metalness+=0.07;paintM.color.multiplyScalar(1.11);
+    if(!SM.raceFinish){
+      SM.raceFinish=true;
+      gpMatSet(SM.tyre,{c:"#202028",env:0.22});gpMatSet(SM.tyrewall,{c:"#292931",r:0.63,env:0.30});
+      gpMatSet(SM.rim,{r:0.16,env:1.35});gpMatSet(SM.exhaust,{c:"#94969a",r:0.22,env:1.2});
+      gpMatSet(SM.carbon,{c:"#20212a",r:0.31,env:0.92});
+    }
+  }
+  let stripe=SM.stripe;if(gpUpLight(paint)){stripe=SM.stripe.clone();stripe.color.copy(gpLin("#d1121c"));stripe.userData.lin=1;}
   const tail=new T.MeshStandardMaterial({color:gpLin(D.tailCol||"#5a0004"),emissive:gpLin("#ff0d06"),emissiveIntensity:0.55,roughness:0.3});tail.userData.lin=1;tail.toneMapped=false;   // stays RED when lit (tone mapping turned it orange)
   const TL=GP_REAL.taillens,tlens=gpReal()?new T.MeshPhysicalMaterial({color:gpLin(TL.c),emissive:gpLin(TL.e),emissiveIntensity:TL.ei,roughness:0.08,clearcoat:1,clearcoatRoughness:0.03,envMapIntensity:1.2}):new T.MeshStandardMaterial({color:gpLin(TL.c),emissive:gpLin(TL.e),emissiveIntensity:TL.ei,roughness:0.15});tlens.userData.lin=1;tlens.toneMapped=false;
   let MS=(gpReal()&&D.rs)?Object.assign({},D.matSet||{},D.rs):D.matSet;   /* rs = Realistic-only per-car material numbers (real alloys, glass) */
@@ -1137,15 +1249,23 @@ function gpBuildGlbCar(T,car,src,paint,shared){
     if(nm==="decal"){SM.decals=SM.decals||{};SM.decal=SM.decals[car.id]||null;if(!SM.decal){const d=o.material;d.alphaTest=0.5;d.transparent=false;d.polygonOffset=true;d.polygonOffsetFactor=-2;d.polygonOffsetUnits=-2;d.roughness=0.35;d.metalness=0;d.userData.lin=1;SM.decal=d;SM.decals[car.id]=d;}o.material=SM.decal;o.castShadow=false;return;}
     const baseMt=nm==="paint"?paintM:nm==="tail"?tail:nm==="taillens"?tlens:nm==="stripe"?stripe:(SM[nm]||o.material);o.material=(MS&&MS[nm]!==undefined)?gpGlbCarMat(T,SM,car.id,nm,baseMt,MS[nm],o.material,car.vk):baseMt;if(!o.material.userData.lin)o.material.userData.lin=1;
     if(o.geometry.attributes.color&&nm!=="decal")o.material=gpVcMat(o.material,SM[nm]===o.material||(nm==="stripe"&&o.material===SM.stripe));   // Blender-baked light (tools/cars3d/bake_light.py) lives in COLOR_0
-    o.castShadow=nm!=="glass"&&!/^(wheel|caliper|hub)_/.test(o.parent&&o.parent.name||o.name);o.receiveShadow=false;});   // wheels skip the shadow pass (draw calls); the body shadow + soft footprint ground them
+    // Keep the source role for distance culling. Replacement materials are usually unnamed.
+    o.userData.gpPart=nm;
+    if(real&&nm==="tyre"&&(/^wheel_/.test(o.parent.name)||/^wheel_/.test(o.name)))gpRubber(o.material);
+    if(hero&&nm==="glass")gpMatSet(o.material,{c:"#9aaabd",r:0.095,m:0.22,env:1.75});
+    if(real&&(nm==="rim"||nm==="spoke"))gpMatSet(o.material,{r:0.17,env:1.33});
+    o.castShadow=nm!=="glass"&&!/^(wheel|caliper|hub)_/.test(o.parent&&o.parent.name||o.name);o.receiveShadow=!!real&&(nm==="paint"||nm==="glass"||nm==="stripe");});   // wheels skip the shadow pass (draw calls); the body shadow + soft footprint ground them
   if(!body)body=root;
+  const panel=hero?gpFalconTail(T,body,SM):null;
+  const cast=shared.sun&&!D.bike?gpSunShadow(T,S,D,shared.sun):null;
+  if(cast)g.add(cast);
   const wheels=[],steers=[],blurs=[];if(!SM.blurGeo)SM.blurGeo=new T.CircleGeometry(1,28);
   ["FL","FR","RL","RR"].forEach(k=>{const w=wh[k];if(!w)return;const rad=k[0]==="F"?S.rad:S.radR,tw=k[0]==="F"?(D.twF||0.3):(D.twR||0.38),sd=hubs[k]&&hubs[k].position.x<0?-1:1;w.userData.rad=rad;wheels.push(w);if(k[0]==="F"&&hubs[k])steers.push(hubs[k]);
     const bm=new T.MeshBasicMaterial({map:SM.blurTex,transparent:true,opacity:0,depthWrite:false});if(D.blur&&D.blur.col!=null)bm.color.setHex(D.blur.col);bm.userData.lin=1;const b=new T.Mesh(SM.blurGeo,bm);b.scale.setScalar(rad*0.6);b.position.x=sd*(tw/2-0.02);b.rotation.y=sd*Math.PI/2;b.visible=false;b.renderOrder=2;w.add(b);w.userData.blur=b;blurs.push(b);
     if(D.bike){const b2=new T.Mesh(SM.blurGeo,bm);b2.scale.setScalar(rad*0.6);b2.position.x=-b.position.x;b2.rotation.y=-b.rotation.y;b2.visible=false;b2.renderOrder=2;w.add(b2);blurs.push(b2);}});
   // brake lights: soft additive glows over the LED clusters and the rain light, faded in on the brake (plus the emissive lamp material)
   const glows=(D.glows||[]).map(q=>{const m=new T.SpriteMaterial({map:SM.glowTex,color:0xff1606,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});m.toneMapped=false;m.userData.lin=1;
-    const s=new T.Sprite(m);s.position.set(q[0],q[1],D.tail-0.08);s.scale.set(q[2],q[3],1);s.visible=false;body.add(s);return s;});
+    const s=new T.Sprite(m);s.position.set(q[0],q[1],hero?-2.17:D.tail-0.08);s.scale.set(q[2]*(real?1.22:1),hero?0.48:q[3]*(real?1.38:1),1);s.visible=false;body.add(s);return s;});
   // headlamps (Realistic): a faint warm glow on the lamp units from fleet.json `hl`; shown for the player's car, and for everyone on dusk/night tracks (gpCarEnvApply)
   let hlS=[];if(gpReal()&&D.hl){const hm=new T.SpriteMaterial({map:SM.glowTex,color:0xfff2dc,transparent:true,opacity:GP_REAL.hl.day,depthWrite:false,blending:T.AdditiveBlending});hm.toneMapped=false;hm.userData.lin=1;
     hlS=D.hl.map(q=>{const s=new T.Sprite(hm);s.position.set(q[0],q[1],q[2]+0.03);s.scale.set(q[3]*2.2,q[3]*1.6,1);body.add(s);return s;});}
@@ -1162,22 +1282,69 @@ function gpBuildGlbCar(T,car,src,paint,shared){
   const cmat=new T.MeshBasicMaterial({map:shared.contact,color:0x000000,transparent:true,opacity:1,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});cmat.userData.lin=1;
   const contacts=new T.Mesh(cg,cmat);contacts.position.y=0.04;contacts.frustumCulled=false;g.add(contacts);
   Object.values(hubs).forEach(h=>{h.userData.y0=h.position.y;});
-  // far-away detail: small parts that cost a draw call each but can't be seen from 60 m (brake discs, calipers, spokes, decals...)
-  const lod=[],casters=[];root.traverse(o=>{if(!o.isMesh)return;const nm=o.material&&o.material.name,pn=(o.parent&&o.parent.name)||"";if(/^(disc|caliper|spoke|rimdark|exhaust|decal|lamp|carbon)$/.test(nm||"")||/^caliper_/.test(o.name)||/^caliper_/.test(pn))lod.push(o);if(o.castShadow)casters.push(o);});
+  // Hide sub-pixel wheel detail before dropping larger trim. Keep the silhouette and the tyres.
+  const lod=[],fine=[],casters=[];
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    const nm=o.userData.gpPart||o.material&&o.material.name,pn=(o.parent&&o.parent.name)||"";
+    if(/^(disc|caliper|spoke)$/.test(nm)||/^caliper_/.test(o.name)||/^caliper_/.test(pn))fine.push(o);
+    else if(/^(exhaust|decal|lamp)$/.test(nm))lod.push(o);
+    if(o.castShadow)casters.push(o);
+  });
   if(gpToon())root.traverse(o=>{if(o.isMesh)gpToonPatch(o.material);});
   if(gpReal()&&R3&&R3.cenv&&R3.cenv.env)root.traverse(o=>{if(o.isMesh)gpCarEnvMat(o.material,R3.cenv.env.texture);});
   if(D.bike)g.scale.setScalar(GP_BIKE.sc);   // job 1118: drawn 1.3x like the cars (they are built ~1.3x life size); children (contact patches, plates, wings, eye) scale with it
-  return{lod,casters,lodFar:false,carId:car.id,bike:!!D.bike,g,body,wheels,steers,hubs:Object.values(hubs),shadows:[blob,contacts],tailMat:tail,tlens,hlS,bodyMat:paintM,stripeMat:stripe,S,xr:D.xr||S.xr,hw:z=>S.w/2,tyreX:D.tyreX,glb:{glows,blurs,bmax:(D.blur&&D.blur.max)||(gpReal()?0.4:0.88),glow:0,rollV:0,pitchV:0,heave:0,heaveV:0,pivotY:D.pivotY||0.3}};}
+  return{lod,fine,casters,lodFar:false,lodMid:false,carId:car.id,bike:!!D.bike,g,body,wheels,steers,hubs:Object.values(hubs),shadows:[blob,contacts],tailMat:tail,tlens,hlS,bodyMat:paintM,stripeMat:stripe,S,xr:D.xr||S.xr,hw:z=>S.w/2,tyreX:D.tyreX,glb:{panel,cast,real,glows,blurs,bmax:(D.blur&&D.blur.max)||(gpReal()?0.4:0.88),glow:0,rollV:0,pitchV:0,heave:0,heaveV:0,pivotY:D.pivotY||0.3}};}
 /* per frame for model cars: brake glow fade (the springs for lean / dive / squat run in gpUpdate) */
-function gpGlbUpdate(kt,dt){const G=kt.glb;G.glow+=((kt.brakeOn?1:0)-G.glow)*Math.min(1,dt*(kt.brakeOn?18:7));
-  const blD=(kt.carId&&GP_GLB[kt.carId]&&GP_GLB[kt.carId].blur)||null,om=Math.abs(kt.speed)/Math.max(0.1,kt.S.radR),bo=Math.max(0,Math.min(G.bmax||(blD&&blD.max)||0.88,(om-18)/34));G.blurs.forEach(b=>{const v=bo>0.02&&!kt.lodFar;if(b.visible!==v)b.visible=v;if(v)b.material.opacity=bo;});
-  kt.tailMat.emissiveIntensity=0.5+G.glow*1.9;if(kt.tlens)kt.tlens.emissiveIntensity=GP_REAL.taillens.ei+G.glow*1.6;G.glows.forEach(s=>{const v=G.glow>0.02;if(s.visible!==v)s.visible=v;if(v)s.material.opacity=G.glow*0.7;});}
+function gpGlbUpdate(kt,dt){const G=kt.glb;G.glow+=((kt.brakeOn?1:0)-G.glow)*(1-Math.exp(-dt*(kt.brakeOn?24:10)));
+  if(G.real&&R3.treeLight){
+    const lane=Math.max(0,Math.min(15,Math.floor(8+8*kt.x*(R3.W-1.2)/R3.W)));
+    const cover=kt.bodyMat.userData.cover;
+    const shade=kt.air?0:R3.treeLight[4*(16*(Math.floor(kt.t*1024)&1023)+lane)+3]/255;
+    cover.value+=(shade-cover.value)*(1-Math.exp(-dt*15));
+  }
+  if(G.cast)G.cast.visible=!kt.air&&!kt.lodFar;
+  if(G.panel)G.panel.userData.brake.value=G.glow;
+  const blD=(kt.carId&&GP_GLB[kt.carId]&&GP_GLB[kt.carId].blur)||null,om=Math.abs(kt.speed)/Math.max(0.1,kt.S.radR),bo=Math.max(0,Math.min(G.bmax||(blD&&blD.max)||0.88,(om-18)/34));G.blurs.forEach(b=>{const v=bo>0.02&&!kt.lodMid;if(b.visible!==v)b.visible=v;if(v)b.material.opacity=bo;});
+  // Red clips first. Bring up amber cores under braking on both lens layers.
+  if(G.real){
+    const b=G.glow;
+    kt.tailMat.emissive.setRGB(0.52+1.8*b,0.004+0.32*b,0.003+0.09*b);
+    kt.tlens.emissive.setRGB(0.36+1.5*b,0.002+0.17*b,0.002+0.045*b);
+    kt.tailMat.emissiveIntensity=kt.tlens.emissiveIntensity=1;
+  }else{
+    kt.tailMat.emissiveIntensity=0.5+G.glow*1.9;
+    kt.tlens.emissiveIntensity=GP_REAL.taillens.ei+G.glow*1.6;
+  }
+  const pilot=G.real&&kt.player?0.13:0;
+  for(const s of G.glows){
+    s.visible=!kt.lodFar&&(pilot>0||G.glow>0.02);
+    if(s.visible){
+      if(G.real)s.material.color.setRGB(1,0.035+0.15*G.glow,0.015+0.045*G.glow);
+      s.material.opacity=pilot+G.glow*(G.real?1:0.7);
+    }
+  }
+}
 /* ---------- the racing name ON the car (job 1107-0258): a livery plate on both doors and one across the back ----------
    Only ever drawn from a name that passed gpnNameOk (2-10 letters, rude-word filter). The plates sit on the sprung body so they lean with
    it; their spot is found by shooting a ray at the real model (every car has a different shape), with a fixed guess if nothing is hit.
    Plate colours flip with the paint (light paint = dark plate) so the name reads on every car, in the chase camera at race distance. */
 function gpnFontFace(){if(document.getElementById("gpnFont"))return;const s=document.createElement("style");s.id="gpnFont";s.textContent='@font-face{font-family:"GPN Bungee";src:url(assets/vendor/fonts/Bungee-Regular.woff2) format("woff2");font-display:swap}';document.head.appendChild(s);}
 function gpnLight(hex){const h=/^#[0-9a-f]{6}$/i.test(hex||"")?hex:"#888888",r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);return(0.299*r+0.587*g+0.114*b)/255;}
+function gpRoadPlate(text){
+  return gpCanvasTex(512,128,(x,w,h)=>{
+    x.fillStyle="#10141e";x.fillRect(0,0,w,h);x.fillStyle="#9298a2";x.fillRect(5,5,w-10,h-10);
+    const enamel=x.createLinearGradient(0,10,0,118);
+    enamel.addColorStop(0,"#bfc3c4");enamel.addColorStop(0.23,"#fffcf2");enamel.addColorStop(1,"#e3e0d6");
+    x.fillStyle=enamel;x.fillRect(11,11,w-22,h-22);
+    for(const a of [11,w-44]){
+      x.fillStyle="#163886";x.fillRect(a,11,33,h-22);
+      x.fillStyle="#c3c8ca";x.beginPath();x.arc(a+16,65,6,0,Math.PI*2);x.fill();
+    }
+    x.fillStyle="#151924";x.font="900 88px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";
+    x.fillText(text.toUpperCase(),w/2,65,w-116);
+  });
+}
 function gpNamePlate(text,paint,W,H){const dark=gpnLight(paint)>0.56,bg=dark?"#14101f":"#ffffff",fg=dark?"#ffffff":"#14101f",edge=dark?"#00f0ff":"#ff2d87";
   const draw=(x,w,h)=>{x.clearRect(0,0,w,h);const r=h*0.3;x.fillStyle=edge;x.beginPath();x.moveTo(r,0);x.arcTo(w,0,w,h,r);x.arcTo(w,h,0,h,r);x.arcTo(0,h,0,0,r);x.arcTo(0,0,w,0,r);x.fill();
     const b=h*0.1;x.fillStyle=bg;x.beginPath();x.moveTo(r,b);x.arcTo(w-b,b,w-b,h-b,r*0.8);x.arcTo(w-b,h-b,b,h-b,r*0.8);x.arcTo(b,h-b,b,b,r*0.8);x.arcTo(b,b,w-b,b,r*0.8);x.fill();
@@ -1189,8 +1356,9 @@ function gpNameLivery(T,m,text,paint,shared){if(!m||!m.g||!m.body||(m.pic))retur
   const g=m.g;g.updateMatrixWorld(true);const skin=[];m.g.traverse(o=>{if(!o.isMesh||!o.material||o.material.transparent||o.material.opacity<1)return;const nm=o.material.name||"";if(/^(glass|decal|lamp)$/.test(nm))return;for(let q=o;q&&q!==g;q=q.parent)if(/^(wheel|hub|caliper)_/.test(q.name||""))return;skin.push(o);});
   const rc=new T.Raycaster(),hit=(o,d)=>{const wo=g.localToWorld(new T.Vector3(o[0],o[1],o[2])),wd=new T.Vector3(d[0],d[1],d[2]).transformDirection(g.matrixWorld);rc.set(wo,wd);rc.far=12;const h=rc.intersectObjects(skin,false)[0];return h?g.worldToLocal(h.point.clone()):null;};
   const bodyIn=v=>m.body.worldToLocal(g.localToWorld(v.clone()));
-  const PL=D.plate||{},y=PL.sy||roofY*0.5,yr=PL.ry||roofY*0.62,zs=PL.sz==null?0.05:PL.sz,sw=PL.sw||Math.min(1.7,Math.max(1.15,S.len*0.3)),sh=sw*0.27,rw=PL.rw||Math.min(1.5,Math.max(0.9,S.w*0.64)),rh=rw*0.25;
-  const sideTex=named?gpNamePlate(text,paint,512,138):null,rearTex=gpNamePlate(named?text:("GF "+D.no),paint,512,128);
+  const road=shared.realRace&&m.glb&&!D.bike,PL=D.plate||{},y=PL.sy||roofY*0.5,yr=PL.ry||roofY*0.62,zs=PL.sz==null?0.05:PL.sz,sw=PL.sw||Math.min(1.7,Math.max(1.15,S.len*0.3)),sh=sw*0.27,rw=(PL.rw||Math.min(1.5,Math.max(0.9,S.w*0.64)))*(road?0.79:1),rh=rw*0.25;
+  const caption=named?text:("GF "+D.no),rearTex=road?gpRoadPlate(caption):gpNamePlate(caption,paint,512,128);
+  const sideTex=named?(road?rearTex:gpNamePlate(text,paint,512,138)):null;
   const mk=(tex,w,h)=>{const mt=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6,toneMapped:false});mt.userData.lin=1;const mesh=new T.Mesh(new T.PlaneGeometry(w,h),mt);mesh.renderOrder=3;mesh.userData.liv=1;return mesh;};
   const out=[];
   if(named)[1,-1].forEach(sd=>{let p=hit([sd*3,y,zs],[-sd,0,0]);const x=p?p.x:sd*S.w*0.46;const pl=mk(sideTex,sw,sh);const v=bodyIn(new T.Vector3(x+sd*0.012,y,zs));pl.position.copy(v);pl.rotation.y=sd*Math.PI/2;m.body.add(pl);out.push(pl);});
@@ -1482,9 +1650,9 @@ function gpParticles(T,scene,n,size,additive,opacity,tex){
 function gpSmoke(T,scene,n,tex,fog){
   const g=new T.BufferGeometry();const pos=new Float32Array(n*3),life=new Float32Array(n),size=new Float32Array(n);for(let i=0;i<n;i++)pos[i*3+1]=-999;
   g.setAttribute("position",new T.BufferAttribute(pos,3));g.setAttribute("aLife",new T.BufferAttribute(life,1));g.setAttribute("aSize",new T.BufferAttribute(size,1));
-  const mat=new T.ShaderMaterial({uniforms:{map:{value:tex},opacity:{value:0.16},scale:{value:300},maxPx:{value:72},tint:{value:new T.Color(0.9,0.9,0.92)},shade:{value:new T.Color(0.62,0.64,0.7)},fogColor:{value:fog?fog.color.clone():new T.Color(1,1,1)},fogNear:{value:fog?fog.near:1},fogFar:{value:fog?fog.far:1000}},transparent:true,depthWrite:false,depthTest:true,
-    vertexShader:"attribute float aLife;attribute float aSize;uniform float scale;uniform float maxPx;varying float vA;varying float vFog;varying vec2 vFlip;void main(){float age=1.0-aLife;vec4 mv=modelViewMatrix*vec4(position+vec3(0.0,aSize*(0.45+2.1*age)*0.38,0.0),1.0);float px=aSize*(0.45+2.1*age)*scale/max(1.0,-mv.z);gl_PointSize=min(px,maxPx);vA=smoothstep(0.0,0.22,age)*pow(aLife,1.4);vFog=-mv.z;vFlip=vec2(step(0.5,fract(aSize*37.0)),step(0.5,fract(aSize*91.0)));gl_Position=projectionMatrix*mv;}",
-    fragmentShader:"uniform sampler2D map;uniform float opacity;uniform vec3 tint;uniform vec3 shade;uniform vec3 fogColor;uniform float fogNear;uniform float fogFar;varying float vA;varying float vFog;varying vec2 vFlip;void main(){vec2 uv=abs(vFlip-gl_PointCoord);vec4 c=texture2D(map,uv);vec3 lit=mix(shade,tint,smoothstep(0.95,0.15,gl_PointCoord.y));float f=smoothstep(fogNear,fogFar,vFog);gl_FragColor=vec4(mix(lit*c.rgb,fogColor,f),c.a*vA*opacity);}"});
+  const mat=new T.ShaderMaterial({uniforms:{carPos:{value:new T.Vector3()},map:{value:tex},opacity:{value:0.16},scale:{value:300},maxPx:{value:72},tint:{value:new T.Color(0.9,0.9,0.92)},shade:{value:new T.Color(0.62,0.64,0.7)},fogColor:{value:fog?fog.color.clone():new T.Color(1,1,1)},fogNear:{value:fog?fog.near:1},fogFar:{value:fog?fog.far:1000}},transparent:true,depthWrite:false,depthTest:true,
+    vertexShader:"uniform vec3 carPos;attribute float aLife;attribute float aSize;uniform float scale;uniform float maxPx;varying float vA;varying float vFog;varying vec2 vFlip;void main(){float age=1.0-aLife;vec4 mv=modelViewMatrix*vec4(position+vec3(0.0,aSize*(0.45+2.1*age)*0.38,0.0),1.0);float px=aSize*(0.45+2.1*age)*scale/max(1.0,-mv.z);gl_PointSize=min(px,maxPx);vA=mix(0.75,1.0,smoothstep(3.5,6.0,distance(position,carPos)))*smoothstep(0.0,0.065,age)*pow(aLife,1.4)*smoothstep(1.6,3.75,-mv.z);vFog=-mv.z;vFlip=vec2(step(0.5,fract(aSize*37.0)),step(0.5,fract(aSize*91.0)));gl_Position=projectionMatrix*mv;}",
+    fragmentShader:"uniform sampler2D map;uniform float opacity;uniform vec3 tint;uniform vec3 shade;uniform vec3 fogColor;uniform float fogNear;uniform float fogFar;varying float vA;varying float vFog;varying vec2 vFlip;void main(){vec2 uv=abs(vFlip-gl_PointCoord);vec4 c=texture2D(map,uv);vec3 lit=mix(shade,tint,1.0-smoothstep(0.15,0.95,gl_PointCoord.y));float f=smoothstep(fogNear,fogFar,vFog);gl_FragColor=vec4(mix(lit*c.rgb,fogColor,f),c.a*vA*opacity);}"});
   const pts=new T.Points(g,mat);pts.frustumCulled=false;scene.add(pts);
   return{pts,g,pos,life,size,n,max:new Float32Array(n),vel:new Float32Array(n*3),next:0,liveN:0,cap:Math.min(n,84),base:0.3,lim:0.08,mat,dirty:0,
     emit(x,y,z,vx,vy,vz,sz,lf){if(this.liveN>=this.cap)return;const i=this.next;this.next=(i+1)%this.n;if(this.life[i]>0)return;const k=i*3;this.pos[k]=x;this.pos[k+1]=y;this.pos[k+2]=z;this.vel[k]=vx;this.vel[k+1]=vy;this.vel[k+2]=vz;this.size[i]=sz;this.life[i]=1;this.max[i]=lf;this.liveN++;this.dirty=1;},
@@ -1615,22 +1783,37 @@ function gpThemeWorld(X){const {T,scene,C,samples,M,W,ds,nearest,groundAt,dummy,
   if(street){const pave=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle=TH==="accra"?"#c9b89a":"#b9b6ae";x.fillRect(0,0,w,h);x.strokeStyle="rgba(0,0,0,.14)";x.lineWidth=2;for(let k=0;k<=w;k+=32){x.beginPath();x.moveTo(k,0);x.lineTo(k,h);x.stroke();x.beginPath();x.moveTo(0,k);x.lineTo(w,k);x.stroke();}for(let i=0;i<500;i++){x.fillStyle="rgba(0,0,0,.05)";x.fillRect(rnd()*w,rnd()*h,2,2);}},true);
     const pm=new T.MeshLambertMaterial({map:pave}),curbM=new T.MeshLambertMaterial({color:TH==="accra"?0xe9e2d0:0xd7d4cc,side:T.DoubleSide});
     [-1,1].forEach(sd=>{ribbonR(0,M,sd*(W+2.7),sd*(W+7.2),pm,0.16,0.16,0.25);wallR(0,M,W+2.7,sd,0,0.17,curbM,0.5);});}
-  if(TH==="coast"){(Z.dirt||[]).forEach(([a,b])=>{const dirtT=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle="#9b7b55";x.fillRect(0,0,w,h);for(let i=0;i<1600;i++){const v=110+rnd()*70|0;x.fillStyle="rgba("+v+","+(v-25|0)+","+(v-55|0)+",.55)";x.fillRect(rnd()*w,rnd()*h,2+rnd()*2,2);}x.fillStyle="rgba(60,40,25,.25)";x.fillRect(w*0.28,0,10,h);x.fillRect(w*0.68,0,10,h);},true);
-      const ia=Math.round(a*M),ib=Math.round(b*M);ribbonR(ia,ib<ia?ib+M:ib,-W-2.6,W+2.6,poMat(new T.MeshLambertMaterial({map:dirtT})),0.045,0.045,0.08);});
+  if(TH==="coast"){(Z.dirt||[]).forEach(([a,b])=>{const dirtT=gpCanvasTex(256,256,(x,w,h)=>{
+        x.fillStyle="#e1bb83";x.fillRect(0,0,w,h);
+        for(let i=0;i<11500;i++){
+          x.fillStyle=rnd()<0.53?"rgba(107,69,39,.19)":"rgba(255,231,180,.21)";
+          x.fillRect(rnd()*w,rnd()*h,1+rnd()*2,1+rnd()*2);
+        }
+        x.strokeStyle="rgba(65,58,50,.32)";
+        for(let i=0;i<9;i++){
+          let u=rnd()*w,v=rnd()*h;x.beginPath();x.moveTo(u,v);
+          for(let j=0;j<8;j++)x.lineTo(u+=rnd()*12-5,v+=rnd()*6);
+          x.stroke();
+        }
+      },true);
+      const ia=Math.round(a*M),ib=Math.round(b*M);
+      const dirt=ribbonR(ia,ib<ia?ib+M:ib,-W-2.6,W+2.6,poMat(new T.MeshLambertMaterial({map:dirtT,emissive:0x996632,emissiveMap:dirtT})),0.045,0.045,0.08);
+      (out.dirtLayers||(out.dirtLayers=[])).push([dirt,ia]);});
     // the ford: shallow water across the road + the stream running off both sides; cars splash through it
     (Z.ford||[]).forEach(([a,b])=>{const ia=Math.round(a*M),ib=Math.round(b*M);const wt=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle="#5d8fa8";x.fillRect(0,0,w,h);x.strokeStyle="rgba(255,255,255,.45)";x.lineWidth=2;for(let i=0;i<18;i++){const px=rnd()*w,py=rnd()*h;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+8,py-3,px+18,py);x.stroke();}},true);
       const wm=new T.MeshStandardMaterial({map:wt,roughness:0.08,metalness:0.4,transparent:true,opacity:0.86,depthWrite:false});out.fordTex=wt;
       ribbonR(ia,ib,-W-60,W+60,poMat(wm),0.09,0.09,0.06);out.splash.push([ia,ib]);});
-    // highway: lane lines (4 lanes) and concrete safety barriers instead of the steel rail
+    // highway: lane lines (4 lanes)
     (Z.highway||[]).forEach(([a,b])=>{const ia=Math.round(a*M),ib=Math.round(b*M);const lt=gpCanvasTex(64,256,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle="rgba(245,245,240,.92)";x.fillRect(w/2-4,0,8,h*0.45);},true);
       const lm=poMat(new T.MeshBasicMaterial({map:lt,transparent:true,depthWrite:false}));lm.userData.lin=1;[-W/2,0,W/2].forEach(o=>ribbonR(ia,ib,o-0.12,o+0.12,lm,0.05,0.05,1/14));
-      const jb=new T.MeshLambertMaterial({color:0xd9d6cf,side:T.DoubleSide});[-1,1].forEach(sd=>{wallS(ia,ib,W+2.0,sd,0,0.95,jb,0.1);wallS(ia,ib,W+2.55,sd,0,0.95,jb,0.1);ribbonR(ia,ib,sd*(W+2.0),sd*(W+2.55),jb,0.95,0.95,0.1);});});}
+    });}
   // ---------- bridges: deck sides, balustrade, piers, water below (ground is cut away in groundAt) ----------
   (Z.bridge||[]).forEach(([a,b])=>{const ia=Math.round(a*M),ib=Math.round(b*M);const deck=new T.MeshLambertMaterial({color:TH==="city"?0xb9b2a4:0xc9c6be,side:T.DoubleSide});
-    [-1,1].forEach(sd=>{wallS(ia,ib,W+2.75,sd,-4.2,0.0,deck,0.1);ribbonR(ia,ib,sd*(W+2.6),sd*(W+3.3),deck,1.1,1.1,0.1);wallS(ia,ib,W+3.3,sd,0,1.1,deck,0.1);wallS(ia,ib,W+2.6,sd,0,1.1,deck,0.1);});
+    [-1,1].forEach(sd=>{wallS(ia,ib,W+2.75,sd,-4.2,0.0,deck,0.1);if(TH==="coast")return;ribbonR(ia,ib,sd*(W+2.6),sd*(W+3.3),deck,1.1,1.1,0.1);wallS(ia,ib,W+3.3,sd,0,1.1,deck,0.1);wallS(ia,ib,W+2.6,sd,0,1.1,deck,0.1);});
     ribbonR(ia,ib,-W-2.75,W+2.75,deck,-4.2,-4.2,0.1);
     let lowY=1e9;for(let i=ia;i<=ib;i++)lowY=Math.min(lowY,samples[wrapI(i)].pos.y);const wY=lowY-3.6;   // the river is flat at the bridge's lowest point (the deck may hump over it)
     const piers=[];for(let i=ia+6;i<ib-4;i+=Math.round(16/ds))piers.push(i);IM(new T.BoxGeometry(2.2,1,W*2+3),deck,piers,(i,k,m)=>{const s=samples[wrapI(i)],top=s.pos.y-4.2,bot=wY-2.5;m.setMatrixAt(k,put(s.pos.x,(top+bot)/2,s.pos.z,yawAt(i),1,Math.max(0.5,top-bot),1));},{shadow:true});
+    if(TH==="coast")return; // continuous sea below the viaduct
     const wt=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle="#3f7896";x.fillRect(0,0,w,h);x.strokeStyle="rgba(255,255,255,.3)";for(let i=0;i<26;i++){const px=rnd()*w,py=rnd()*h;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+9,py-3,px+20,py);x.stroke();}},true);
     out.waterTex2=wt;const wm=ribbonR(ia-14,ib+14,-90,90,new T.MeshStandardMaterial({map:wt,roughness:0.1,metalness:0.45}),-3.6,-3.6,0.05);if(wm&&wm.geometry){const P=wm.geometry.attributes.position;for(let q=0;q<P.count;q++)P.setY(q,wY);P.needsUpdate=true;wm.geometry.computeVertexNormals();}});
   // ---------- tunnel: walls, roof slab with lamp strips, portals, a little park on top ----------
@@ -1679,7 +1862,7 @@ function gpThemeWorld(X){const {T,scene,C,samples,M,W,ds,nearest,groundAt,dummy,
     const g=new T.BoxGeometry(1,1,1);g.translate(0,0.5,0);g.setAttribute("aOff",new T.InstancedBufferAttribute(new Float32Array(far.length),1));
     IM(g,gpFacadeMat(T,gpFacadeTex(TH==="city"?"office":"block"),3.2,3.4),far,(b,k,m)=>{m.setMatrixAt(k,put(b[0],b[1]-1,b[2],b[6],b[3],b[4],b[5]));m.setColorAt(k,lin(TH==="city"?["#dfe6ee","#c9d3de","#e8e2d8"][k%3]:tintsA[k%tintsA.length]));},{noRecv:true});}
   // ---------- street lights (both sides), with kente banners (Accra) or festival banners (city) ----------
-  const lamps=[];if(street||TH==="coast"){const every=Math.round((TH==="coast"?34:26)/ds);for(let i=4;i<M;i+=every){if(inStands(i)||inZ(i,"tunnel"))continue;if(TH==="coast"&&!inZ(i,"highway")&&!inZ(i,"bridge"))continue;[-1,1].forEach(sd=>{if(TH==="accra"&&sd===SEA&&inZ(i,"beach")&&(i/every)%2)return;lamps.push([i,sd]);});}}
+  const lamps=[];if(street||TH==="coast"){const every=Math.round((TH==="coast"?34:26)/ds);for(let i=4;i<M;i+=every){if(inStands(i)||inZ(i,"tunnel"))continue;if(TH==="coast"&&!inZ(i,"highway")&&!inZ(i,"bridge"))continue;[-1,1].forEach(sd=>{if(TH==="coast"&&sd===SEA&&inZ(i,"sea"))return;if(TH==="accra"&&sd===SEA&&inZ(i,"beach")&&(i/every)%2)return;lamps.push([i,sd]);});}}
   if(lamps.length){const poleG=new T.CylinderGeometry(0.09,0.13,8,6);poleG.translate(0,4,0);const armG=new T.BoxGeometry(0.1,0.1,2.4);armG.translate(0,0,-1.2);const headG=new T.BoxGeometry(0.42,0.16,0.9);
     const lp=lamps.map(([i,sd])=>{const s=samples[wrapI(i)],off=street?W+3.3:W+3.0,p=sidePt(i,sd*off);return[p.x,groundAt(p.x,p.z)+(street?0.16:0),p.z,i,sd,s];});
     const pm=new T.MeshLambertMaterial({color:TH==="accra"?0x5f6d62:0x60666f});IM(poleG,pm,lp,(l,k,m)=>{m.setMatrixAt(k,put(l[0],l[1],l[2],0));},{shadow:true});
@@ -1697,16 +1880,125 @@ function gpThemeWorld(X){const {T,scene,C,samples,M,W,ds,nearest,groundAt,dummy,
     IM(new T.BoxGeometry(0.42,1.15,0.32).translate(0,4.05,0),poleM,tlp,(l,k,m)=>{m.setMatrixAt(k,put(l[0],l[1],l[2],l[3]));});
     const gm=new T.MeshBasicMaterial({color:0x3cff7a});gm.userData.lin=1;IM(new T.CircleGeometry(0.13,10),gm,tlp,(l,k,m)=>{dummy.position.set(l[0]-Math.sin(l[3])*0.17,l[1]+3.7,l[2]-Math.cos(l[3])*0.17);dummy.rotation.set(0,l[3]+Math.PI,0);dummy.scale.set(1,1,1);dummy.updateMatrix();m.setMatrixAt(k,dummy.matrix);});
     out.crossings=cr.length;}
-  // ---------- vegetation: palms (accra / city avenues), broadleaf + conifers (coast forest) ----------
-  const palms=[],broad=[],conif=[];
+  // ---------- vegetation: palms (accra / city avenues), stone pines, cypress and oleander (coast) ----------
+  const palms=[],broad=[];
   const treeOK=(x,z,r)=>clearOf(x,z,r)&&!(X.lakeF&&X.lakeF(x,z)>0.03)&&!B.some(b=>Math.abs(b[0]-x)<b[3]*0.6+2&&Math.abs(b[2]-z)<b[5]*0.6+2);
   if(TH==="accra"){for(let i=0;i<M;i+=Math.round(11/ds)){if(inStands(i))continue;const beach=inZ(i,"beach"),park=inZ(i,"park")||inZ(i,"square");[-1,1].forEach(sd=>{if(!(beach||park)&&rnd()<0.75)return;const off=W+(beach&&sd===SEA?9+rnd()*14:8+rnd()*4);const p=sidePt(i,sd*off);if(treeOK(p.x,p.z,W+6.5))palms.push([p.x,groundAt(p.x,p.z),p.z,0.85+rnd()*0.45,rnd()*6.28]);});}}
   if(TH==="accra"){const sq=-(C.parkSide||1);for(let d=-66;d<=100;d+=11){if(Math.abs(d)<6||(d>48&&d<62))continue;const i=Math.round(d/ds),p=sidePt(i,sq*(W+6.6));if(clearOf(p.x,p.z,W+6.2))palms.push([p.x,groundAt(p.x,p.z),p.z,0.95+rnd()*0.3,rnd()*6.28]);}}   // a palm avenue down the start straight
   if(TH==="city"){for(let i=0;i<M;i+=Math.round(24/ds)){if(!inZ(i,"avenue"))continue;[-1,1].forEach(sd=>{const p=sidePt(i,sd*(W+5.4));palms.push([p.x,groundAt(p.x,p.z)+0.16,p.z,0.8+rnd()*0.2,rnd()*6.28]);});}}
   (out.parkTop||[]).forEach(p=>broad.push([p[0],p[1],p[2],0.6+rnd()*0.3,rnd()*6.28]));
-  if(TH==="coast"){for(let i=0;i<M;i+=Math.round(5/ds)){const forest=inZ(i,"forest"),hw=inZ(i,"highway")||inZ(i,"bridge");for(let r=0;r<(forest?4:2);r++){if(!forest&&rnd()<0.55)continue;const sd=rnd()<0.5?-1:1;if(hw&&sd===SEA)continue;const off=W+(forest?5.5+r*6+rnd()*5:9+r*14+rnd()*12);const p=sidePt(i,sd*off);if(!treeOK(p.x,p.z,W+4.5))continue;
-      (forest||rnd()<0.3?conif:broad).push([p.x,groundAt(p.x,p.z),p.z,0.85+rnd()*0.6,rnd()*6.28]);}}
-    for(let k=0;k<380;k++){const a=rnd()*6.28,r=120+rnd()*520;const x=X.cx+Math.cos(a)*r,z=X.cz+Math.sin(a)*r;if(!treeOK(x,z,W+25))continue;(rnd()<0.5?conif:broad).push([x,groundAt(x,z),z,0.9+rnd()*0.8,rnd()*6.28]);}}
+  if(TH==="coast"){
+    const pines=[],cypress=[],bushes=[],flowers=[],rocks=[],villas=[];
+    const part=(g,c)=>({g,c:lin(c)});
+    // Smooth radial normals survive the merge. Bake light into the red
+    // channel used by gpMerge so the lower lobes stay deep in shade.
+    const crown=(x,y,z,w,h,d,c,detail=1)=>{
+      const g=detail?new T.IcosahedronGeometry(1,detail):new T.SphereGeometry(1,6,4),p=g.attributes.position;
+      const light=new Float32Array(p.count);
+      for(let i=0;i<p.count;i++){
+        const u=p.getX(i),v=p.getY(i),t=p.getZ(i);
+        light[i]=1+0.46*v+0.09*Math.sin(7*u+4*t);
+      }
+      g.setAttribute("color",new T.BufferAttribute(light,1));
+      return part(g.scale(w,h,d).translate(x,y,z),c);
+    };
+    const groups=[];
+    const grove=(list,parts)=>{
+      const mesh=IM(gpMerge(T,parts),new T.MeshLambertMaterial({vertexColors:true}),list,([p,a,w,h,d],k,m)=>{
+        m.setMatrixAt(k,put(p.x,p.y,p.z,a,w,h,d));
+      });
+      if(list.length>40)groups.push({mesh,list,all:mesh.instanceMatrix.array.slice()});
+    };
+    // r128 draws every instance. Keep nearby trees in every direction,
+    // with a generous angular margin for camera lag and cornering.
+    let lastX=Infinity,lastZ=Infinity,lastYaw=Infinity;
+    out.update=(dt,me,cam)=>{
+      const dir=samples[wrapI(Math.floor(me.t*M))].tan,yaw=Math.atan2(dir.x,dir.z);
+      if(Math.hypot(cam.x-lastX,cam.z-lastZ)<15&&Math.abs(yaw-lastYaw)<0.12)return;
+      lastX=cam.x;lastZ=cam.z;lastYaw=yaw;
+      for(const {mesh,list,all} of groups){
+        let n=0;
+        list.forEach(([p],i)=>{
+          const x=p.x-lastX,z=p.z-lastZ,d2=x*x+z*z;
+          if(d2<480*480&&(d2<55*55||x*dir.x+z*dir.z>-0.18*Math.sqrt(d2)))
+            mesh.instanceMatrix.array.set(all.subarray(i*16,i*16+16),16*n++);
+        });
+        mesh.count=n;mesh.instanceMatrix.needsUpdate=true;
+      }
+    };
+    for(let i=0;i<M;i+=Math.round(5/ds)){
+      const sea=inZ(i,"sea"),forest=inZ(i,"forest");
+      for(const sd of [-1,1]){
+        if(sea&&sd===SEA||inZ(i,"bridge")||inZ(i,"ford"))continue;
+        const plant=(list,off,w,h,d,clear)=>{
+          const p=sidePt(i,sd*(W+off));
+          if(!clearOf(p.x,p.z,W+clear))return;
+          p.y=groundAt(p.x,p.z)-0.2;
+          list.push([p,yawAt(i),w,h,d]);
+        };
+        if(rnd()<0.76){
+          const s=0.85+rnd()*0.93;
+          plant(rnd()<0.68?flowers:bushes,4.1+rnd()*1.7,s,s,s*1.5,3.7);
+        }
+        for(let j=0;j<(forest?3:1);j++){
+          if(rnd()<(forest?0.27:0.53))continue;
+          const s=0.75+rnd()*0.65;
+          plant(rnd()<0.35?cypress:pines,6+j*7+rnd()*7,s,s*(0.85+rnd()*0.35),s,5);
+        }
+        if(sd!==SEA&&(sea||Math.sin(i*ds*0.024)>-0.25)){
+          const h=5+rnd()*9+5*Math.cos(i*ds*0.04);
+          plant(rocks,14+rnd()*4,9,h,10,13);
+          if(rnd()<0.14)plant(villas,38+rnd()*30,1,1,1,26);
+        }
+      }
+    }
+    const pine=[part(new T.CylinderGeometry(0.2,0.38,7,6).translate(0,2.5,0),"#72513b"),
+      crown(0,7.85,0,4.35,1.96,4.15,"#889a42",2)];
+    for(let j=0;j<5;j++){
+      const a=j*1.257;
+      pine.push(part(new T.CylinderGeometry(0.10,0.21,3.9,5).rotateZ(-0.86).translate(1.42,5.45,0).rotateY(a),"#79583f"),
+        crown(3.28*Math.cos(a),7.18+0.52*Math.sin(2*a),-3.28*Math.sin(a),2.82,1.64,2.64,["#647f32","#92a444","#758f37"][j%3]));
+    }
+    for(let j=0;j<7;j++){
+      const a=j*2*Math.PI/7+0.32;
+      pine.push(crown(4.61*Math.cos(a),7.36+0.48*Math.cos(3*a),4.61*Math.sin(a),1.68,1.12,1.56,"#849637",0));
+    }
+    grove(pines,pine);
+    grove(cypress,[part(new T.SphereGeometry(1,7,6).scale(1.13,6.8,1.14).translate(0,5.9,0),"#28432a"),
+      crown(0.26,6,0,1,5.8,1,"#425929")]);
+    const shrub=[crown(0,0.68,0,1.37,1.12,1.27,"#546637",0),crown(0.32,0.61,0.56,1,0.85,1,"#788442",0)];
+    grove(bushes,shrub);
+    const bloom=shrub.slice();
+    for(let j=0;j<16;j++){
+      const a=j*2.4,y=j/17,r=1.19*Math.sqrt(1-y*y);
+      bloom.push(part(new T.IcosahedronGeometry(0.245).scale(1.12,0.82,1).translate(r*Math.cos(a),0.7+1.08*y,r*Math.sin(a)),j%3?"#ff6191":"#fffaf0"));
+    }
+    grove(flowers,bloom);
+    // Round the shoulders but keep broad, nearly vertical sandstone faces.
+    const bluff=(y,z,w,h,d,c)=>{
+      const b=crown(0,0,0,1,1,1,c,2),p=b.g.attributes.position;
+      const edge=v=>Math.sign(v)*Math.pow(Math.abs(v),0.62);
+      for(let i=0;i<p.count;i++)p.setXYZ(i,w*edge(p.getX(i)),y+h*edge(p.getY(i)),z+d*edge(p.getZ(i)));
+      return b;
+    };
+    grove(rocks,[bluff(-0.18,0,1,1,1,"#db8d48"),bluff(0.36,0.2,0.84,0.68,0.88,"#efae65"),
+      crown(0,0.91,0.18,0.76,0.18,0.83,"#97963f")]);
+    const villa=[part(new T.BoxGeometry(9,12,8).translate(0,2,0),"#fff2da"),
+      part(new T.ConeGeometry(7,2.6,4).rotateY(Math.PI/4).translate(0,9.3,0),"#bc5938")];
+    for(const x of [-4.52,4.52])for(const z of [-2,0,2])villa.push(part(new T.BoxGeometry(0.1,1.8,1).translate(x,6,z),"#354446"));
+    grove(villas,villa);
+    // A beacon on its own skerry off the outside of the bridge bend.
+    const beacon=sidePt(Math.round(Z.bridge[0][1]*M),SEA*78);
+    beacon.y=-1.1;
+    grove([[beacon,0,1,1,1]],[
+      crown(0,-1,0,22,8,16,"#907969"),crown(10,0,6,14,4,12,"#ccae87"),
+      part(new T.CylinderGeometry(2.45,4,21,12).translate(0,15,0),"#fff7e9"),
+      part(new T.CylinderGeometry(2.83,3.13,4,12).translate(0,20.7,0),"#ce503a"),
+      part(new T.CylinderGeometry(3.6,3,1,12).translate(0,25.6,0),"#393b42"),
+      part(new T.CylinderGeometry(2,2,3,10).translate(0,27.5,0),"#ffe29c"),
+      part(new T.ConeGeometry(3,2.5,10).translate(0,30,0),"#c0402b")]);
+    out.trees=pines.length+cypress.length;
+  }
   if(TH==="accra"||TH==="city"){for(let k=0;k<(TH==="accra"?160:60);k++){const a=rnd()*6.28,r=90+rnd()*300;const x=X.cx+Math.cos(a)*r,z=X.cz+Math.sin(a)*r;if(!treeOK(x,z,W+30))continue;(TH==="accra"&&rnd()<0.7?palms:broad).push([x,groundAt(x,z),z,0.9+rnd()*0.5,rnd()*6.28]);}}
   if(palms.length){const PG=gpPalmGeos(T);const pmA=IM(PG.trunk,new T.MeshLambertMaterial({color:0x8a7356}),palms,(p,k,m)=>{m.setMatrixAt(k,put(p[0],p[1]-0.1,p[2],p[4],p[3],p[3],p[3]));},{shadow:true});
     const cm=new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide});const pmB=IM(PG.crown,cm,palms,(p,k,m)=>{m.setMatrixAt(k,put(p[0],p[1]-0.1,p[2],p[4],p[3],p[3],p[3]));m.setColorAt(k,lin(["#3f7d2c","#4d8a33","#5a9433","#3a6f2a"][k%4]));},{shadow:true});[pmA,pmB].forEach(q=>{if(q)q.userData.mirror=1;});}
@@ -1714,15 +2006,36 @@ function gpThemeWorld(X){const {T,scene,C,samples,M,W,ds,nearest,groundAt,dummy,
   if(broad.length){const tg=new T.CylinderGeometry(0.2,0.32,3,6).translate(0,1.5,0);IM(tg,trunkM,broad,(p,k,m)=>{m.setMatrixAt(k,put(p[0],p[1],p[2],p[4],p[3],p[3],p[3]));});
     const cg=gpMerge(T,[{g:new T.IcosahedronGeometry(2.5,1).translate(0,4.4,0)},{g:new T.IcosahedronGeometry(1.8,1).translate(1.2,5.4,0.5)},{g:new T.IcosahedronGeometry(1.7,1).translate(-1.1,5.2,-0.6)}]);
     IM(cg,new T.MeshLambertMaterial({color:0xffffff,flatShading:true}),broad,(p,k,m)=>{m.setMatrixAt(k,put(p[0],p[1],p[2],p[4],p[3],p[3],p[3]));m.setColorAt(k,lin(["#3f6b2e","#4d7a33","#5f8a3a","#6f8a3a"][k%4]));},{shadow:true});}
-  if(conif.length){const cg=gpMerge(T,[{g:new T.CylinderGeometry(0.16,0.24,2.4,5).translate(0,1.2,0),c:lin("#5a4030")},{g:new T.ConeGeometry(2.2,4.2,7).translate(0,3.6,0),c:{r:1,g:1,b:1}},{g:new T.ConeGeometry(1.7,3.6,7).translate(0,5.8,0),c:{r:1,g:1,b:1}},{g:new T.ConeGeometry(1.1,2.8,7).translate(0,7.8,0),c:{r:1,g:1,b:1}}]);
-    IM(cg,new T.MeshLambertMaterial({color:0xffffff,vertexColors:true,flatShading:true}),conif,(p,k,m)=>{m.setMatrixAt(k,put(p[0],p[1],p[2],p[4],p[3],p[3]*1.15,p[3]));m.setColorAt(k,lin(["#1f4a2a","#2a5a32","#24502d","#2f6234"][k%4]));},{shadow:true});}
-  out.trees=palms.length+broad.length+conif.length;
-  // ---------- coast extras: wooden fences on the country road, hay bales + tyre stacks round the dirt lot, rocks on the shore ----------
-  if(TH==="coast"){const fence=[];for(let i=0;i<M;i+=Math.round(3/ds)){if(!inZ(i,"country"))continue;[-1,1].forEach(sd=>{const p=sidePt(i,sd*(W+4.2));fence.push([p.x,groundAt(p.x,p.z),p.z,yawAt(i)]);});}
-    const wood=new T.MeshLambertMaterial({color:0x8a6a48});IM(new T.BoxGeometry(0.14,1.1,0.14).translate(0,0.55,0),wood,fence,(f,k,m)=>{m.setMatrixAt(k,put(f[0],f[1],f[2],f[3]));},{shadow:true});
-    IM(new T.BoxGeometry(0.06,0.12,3.2).translate(0,0.85,0),wood,fence.filter((f,k)=>k%2===0),(f,k,m)=>{m.setMatrixAt(k,put(f[0],f[1],f[2],f[3]));});
-    const hay=[];for(let i=0;i<M;i+=Math.round(7/ds)){if(!inZ(i,"dirt"))continue;[-1,1].forEach(sd=>{const p=sidePt(i,sd*(W+3.4));hay.push([p.x,groundAt(p.x,p.z),p.z,yawAt(i)]);});}
-    IM(new T.CylinderGeometry(0.75,0.75,1.4,12).rotateZ(Math.PI/2).translate(0,0.75,0),new T.MeshLambertMaterial({color:0xd8b25a}),hay,(f,k,m)=>{m.setMatrixAt(k,put(f[0],f[1],f[2],f[3]+Math.PI/2));},{shadow:true});
+  if(TH!=="coast")out.trees=palms.length+broad.length;
+  // One continuous pair of barriers, including the bridge and grid.
+  if(TH==="coast"){
+    const stone=gpCanvasTex(256,64,(x,w,h)=>{
+      x.fillStyle="#796955";x.fillRect(0,0,w,h);
+      for(let row=0;row<4;row++){
+        for(let u=-row%2*22;u<w;){
+          const len=26+Math.floor(rnd()*32),y=row*16;
+          x.fillStyle=["#bfa888","#dfcba9","#cbb99d","#ad9b85","#d8c4ac"][Math.floor(rnd()*5)];
+          x.beginPath();x.moveTo(u+3,y+1);x.lineTo(u+len-2,y+1);x.lineTo(u+len,y+13);
+          x.lineTo(u+len-4,y+16);x.lineTo(u+1,y+15);x.fill();
+          x.fillStyle="rgba(255,245,212,.4)";x.fillRect(u+3,y+1,len-6,2);u+=len;
+        }
+      }
+    },true);
+    const wall=new T.MeshLambertMaterial({map:stone,side:T.DoubleSide});
+    wallS(0,M,W+2.4,-SEA,-0.21,0.83,wall,0.24);
+    ribbonR(0,M,-SEA*(W+2.4),-SEA*(W+2.92),wall,0.83,0.83,0.24,true,0.5);
+    const steel=gpCanvasTex(128,32,(x,w,h)=>{
+      const g=x.createLinearGradient(0,0,0,h);
+      ["#edf1f5","#929ba6","#495160","#b5bdc6","#788290","#383f4b"].forEach((c,i)=>g.addColorStop(i/5,c));
+      x.fillStyle=g;x.fillRect(0,0,w,h);x.fillStyle="#353a44";x.fillRect(4,12,3,4);
+    },true);
+    wallS(0,M,W+2.4,SEA,0.42,0.75,new T.MeshBasicMaterial({map:steel,side:T.DoubleSide}),0.25);
+    ribbonR(0,M,SEA*(W+2.4),SEA*(W+2.57),new T.MeshLambertMaterial({color:0xe2e6eb,side:T.DoubleSide}),0.75,0.75,1);
+    const posts=[];
+    for(let i=0;i<M;i+=Math.round(4/ds))posts.push(i);
+    IM(new T.BoxGeometry(0.15,1,0.15),new T.MeshLambertMaterial({color:0x616675}),posts,(i,k,m)=>{
+      const p=sidePt(i,SEA*(W+2.53));m.setMatrixAt(k,put(p.x,p.y+0.24,p.z,yawAt(i)));
+    });
     out.dirt=(Z.dirt||[]).map(([a,b])=>[Math.round(a*M),Math.round(b*M)]);}
   // ---------- Accra landmarks ----------
   if(TH==="accra"){const white=new T.MeshStandardMaterial({color:0xf3f0e8,roughness:0.75}),black=new T.MeshStandardMaterial({color:0x111111,roughness:0.5}),gold=new T.MeshStandardMaterial({color:0xd4a017,roughness:0.35,metalness:0.6});
@@ -2235,9 +2548,21 @@ async function startRace3D(cid){
   if(!app.querySelector("h2")||(GPN&&GPN.race&&!$("gpnLoad")))return;   // the player left while the intro was playing
   try{gpBuild(C);}catch(e){console.error(e);gpStop();if(GPN&&GPN.race){renderOnline("The 3D game hit a problem on this device.");return;}toast("3D racer hit a problem — using the classic racer");fb();}
 }
+// Use a copy so the palette of a race never mutates a circuit or the Storybook sky.
+// Preserve the side of the route the sun comes from, but lower it over the start straight.
+function gpSunset(T,C){
+  const L=C.look,dusk=L.night||0,side=Math.sign(L.dir[0])||1;
+  const tint=(hex,target,amount)=>"#"+new T.Color(hex).lerp(new T.Color(target),amount).getHexString();
+  return Object.assign({},L,{
+    dir:[side*0.42,0.18-dusk*0.04,-0.90],sun:"#ffd19c",sunI:2.52-dusk*0.5,hemi:0.68-dusk*0.14,
+    top:tint(L.top,"#566380",0.62),mid:tint(L.mid,"#f5bda9",0.65),hor:"#ffdfb9",
+    glow:"#ffcf95",haze:tint(L.haze,"#ffdbb3",0.82)
+  });
+}
 function gpBuild(C){
   gpCss();gpFzCss();
-  const myCar=gpCar(),myPaint=gpPaint(),story=gpStory(),L=story?Object.assign({},C.look,C.story):C.look;
+  const myCar=gpCar(),myPaint=gpPaint(),story=gpStory(),gold=gpReal();
+  const L=story?Object.assign({},C.look,C.story):gold?gpSunset(THREE,C):C.look;
   if(P&&typeof P.gpMute==="boolean")GPA.muted=P.gpMute;GPA.setMute(GPA.muted);
   app.innerHTML='<div class="fadein gp3-wrap v3'+(story?" story":" fzh")+(GPN&&GPN.race?" net":"")+(gpMode()==="free"?" gfree":"")+'" id="gp3">'
    +'<canvas id="gp3c"></canvas><canvas class="fz-fx" id="gp3Fx" width="16" height="9"></canvas><div class="fz-vig"></div><canvas class="fz-ck" id="gp3Ck" width="16" height="9"></canvas>'
@@ -2274,8 +2599,12 @@ function gpBuild(C){
   const SKYK=(C.sky==="dusk"&&WD.skyDusk)?"skyDusk":"sky",SKY=GP_WORLD[SKYK];   // Tokyo Bay runs under the dusk band
   const RALLY=C.theme==="dakar";let DK=null;const TH=C.theme||null,street=TH==="city"||TH==="accra"||TH==="deep";   // Coral Deep has no run-off, tyre walls or race flags either
   const bandOn=!TH&&!!WD[SKYK],mulHex=(hex,c)=>new T.Color(hex).multiply(c);
-  const hazeHex=bandOn?"#"+mulHex(SKY.haze,TINT).getHexString():L.haze;
+  const hazeHex=gold?L.haze:bandOn?"#"+mulHex(SKY.haze,TINT).getHexString():L.haze;
   const hazeCol=story?gpLin(L.paper):gpLin(hazeHex);scene.fog=story?new T.Fog(hazeCol,140,820):new T.Fog(hazeCol,C.fog?C.fog[0]:(bandOn?150:160),C.fog?C.fog[1]:(bandOn?1000:1150));   // desert: a light sandstorm haze closes in sooner
+  if(gold){
+    scene.fog.near=Math.min(scene.fog.near,54);
+    scene.fog.far=Math.min(scene.fog.far,bandOn?570:660);
+  }
   const camera=new T.PerspectiveCamera(60,16/9,0.5,3400);
   const post=story?gpPostSetup(T,renderer,{paper:L.paper,ink:L.ink,night:L.night||0}):null;
   const phone=Math.min(window.screen.width||999,window.screen.height||999,Math.max(innerWidth,innerHeight))<600||Math.min(innerWidth,innerHeight)<520;
@@ -2284,7 +2613,8 @@ function gpBuild(C){
   const sunDir=new T.Vector3(L.dir[0],L.dir[1],L.dir[2]).normalize();
   // warmer sunset: the sun light leans toward amber and the sky fill picks up a little of the horizon glow (Horizon look only)
   const sunCol=story?gpLin(L.sun):new T.Color(L.sun).lerp(new T.Color("#ff9a52"),0.3).convertSRGBToLinear(),skyCol=story?gpLin(L.hor):new T.Color(L.mid).lerp(new T.Color(L.hor),0.35).convertSRGBToLinear();
-  scene.add(new T.HemisphereLight(skyCol,gpLin(C.grass),story?0.95:L.hemi));
+  if(gold)skyCol.copy(gpLin("#abc6ef"));
+  scene.add(new T.HemisphereLight(skyCol,gpLin(gold?"#776465":C.grass),story?0.95:L.hemi));
   const sun=new T.DirectionalLight(sunCol,story?1.05:L.sunI*1.06);sun.castShadow=true;
   sun.shadow.mapSize.set(phone?1024:2048,phone?1024:2048);const sc=sun.shadow.camera;sc.left=-40;sc.right=40;sc.top=40;sc.bottom=-40;sc.near=5;sc.far=420;sun.shadow.bias=-0.0004;if("normalBias" in sun.shadow)sun.shadow.normalBias=0.05;
   scene.add(sun);scene.add(sun.target);
@@ -2296,6 +2626,16 @@ function gpBuild(C){
   const fzSky=(!story&&!bandOn&&!C.deep)?gpFzSky(T,renderer,L,sunDir,C):null;const sky=new T.Mesh(new T.SphereGeometry(2600,32,16),fzSky?fzSky.mat:skyMat);sky.renderOrder=-2;sky.frustumCulled=false;scene.add(sky);
   // ---- photo horizon: a camera-following cylinder band with Mount Fuji centred on the start straight ----
   let band=null;if(bandOn){const SK=SKY,bh=SK.h*SK.mpp;const bm=new T.MeshBasicMaterial({map:WD[SKYK],transparent:false,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,blendEquation:T.AddEquation,depthWrite:false,depthTest:false,fog:false,side:T.BackSide,color:TINT.clone()});bm.toneMapped=false;bm.userData.lin=1;   // opaque pass (drawn right after the sky dome), alpha-blended edges
+    if(gold){
+      // Blend the lower edge into the same haze as the far ground, including from the air.
+      bm.onBeforeCompile=sh=>{
+        sh.uniforms.haze={value:hazeCol};
+        sh.uniforms.seam={value:1-SK.hor-SK.horY/bh};
+        sh.fragmentShader="uniform vec3 haze;uniform float seam;\n"+sh.fragmentShader.replace("#include <fog_fragment>",
+          "gl_FragColor.rgb=mix(haze,gl_FragColor.rgb,smoothstep(seam-0.045,seam+0.24,vUv.y));");
+      };
+      bm.customProgramCacheKey=()=>"gpHorizon";
+    }
     band=new T.Mesh(new T.CylinderGeometry(SK.r,SK.r,bh,72,1,true),bm);band.renderOrder=-1;band.frustumCulled=false;band.userData.y=SK.horY+(0.5-(1-SK.hor))*bh;band.position.y=band.userData.y;scene.add(band);}
   // ---- reflections for paint and glass: a small painted panorama → PMREM environment ----
   let envRT=null;if(!story){try{const pm=new T.PMREMGenerator(renderer);const gh0="#"+C.grass.toString(16).padStart(6,"0");
@@ -2355,19 +2695,74 @@ function gpBuild(C){
   const groundAt=(x,z)=>{const n=nearest(x,z);const h=hgt(x,z);if(n[0]<0)return h;const rp=samples[n[0]].pos;const ry=rp.y-(C.deep?0.5:0.12);const rw=flatW[n[0]];
     for(const q of cutZ){if(n[0]>=q[0]&&n[0]<=q[1]&&n[1]>q[3]){const e=Math.min(1,Math.min(n[0]-q[0],q[1]-n[0])*ds/9),f=Math.min(1,(n[1]-q[3])/4);return (q[4]!=null?Math.min(ry,q[4]-0.12):ry)-q[2]*e*f*(3-2*f)*f;}}   // river / stream bed under bridges and across the ford
     if(n[1]<=rw)return ry;const t=Math.min(1,(n[1]-rw)/BL);const e=t*t*(3-2*t);const dn=C.dunes?gpDune(C,x,z)*Math.min(1,Math.max(0,(n[1]-rw-8)/55)):0;return ry+(h-ry)*e+dn;};
-  const gh="#"+C.grass.toString(16).padStart(6,"0");
+  // Use pale straw for the detail map so we do not multiply the grass green twice.
+  const meadow=gold&&!gpSandy(C)&&!C.deep;
+  const gh=meadow?"#f1e5bf":"#"+C.grass.toString(16).padStart(6,"0");
   const grassTex=gpCanvasTex(256,256,(x,w,h)=>{x.fillStyle=gh;x.fillRect(0,0,w,h);for(let i=0;i<70;i++){const r=8+rnd()*40;x.fillStyle=rnd()<0.5?"rgba(0,0,0,.06)":"rgba(255,240,160,.07)";x.beginPath();x.arc(rnd()*w,rnd()*h,r,0,7);x.fill();}
     for(let i=0;i<3200;i++){x.fillStyle=rnd()<0.5?"rgba(0,0,0,.1)":"rgba(255,255,190,.08)";x.fillRect(rnd()*w,rnd()*h,1.5,3);}
     if(RALLY){x.fillStyle="#d8d2c4";x.fillRect(0,0,w,h);for(let i=0;i<5200;i++){const v=rnd();x.fillStyle=v<0.5?"rgba(110,80,50,.07)":"rgba(255,255,255,.09)";x.fillRect(rnd()*w,rnd()*h,2,2);}   // wind ripples: fine wavy lines across the wind (the vertex colours carry the sand colour)
       for(let k=0;k<26;k++){const y0=(k+0.5)*h/26;x.strokeStyle="rgba(96,66,38,"+(0.16+rnd()*0.12).toFixed(2)+")";x.lineWidth=1.6+rnd()*1.4;x.beginPath();for(let px=0;px<=w;px+=8){const y=y0+Math.sin(px/w*Math.PI*2*3+k*1.3)*2.4+Math.sin(px/w*Math.PI*2*7+k)*1.1;px?x.lineTo(px,y):x.moveTo(px,y);}x.stroke();x.strokeStyle="rgba(255,250,235,.14)";x.lineWidth=1.2;x.beginPath();for(let px=0;px<=w;px+=8){const y=y0+3+Math.sin(px/w*Math.PI*2*3+k*1.3)*2.4+Math.sin(px/w*Math.PI*2*7+k)*1.1;px?x.lineTo(px,y):x.moveTo(px,y);}x.stroke();}}},true);grassTex.repeat.set(RALLY?190:140,RALLY?190:140);
-  const GS=1700,TG=new T.PlaneGeometry(GS,GS,170,170);TG.rotateX(-Math.PI/2);const tp=TG.attributes.position;const tcol=new Float32Array(tp.count*3);
+  // On Coast Road the seaward edge runs east of the highway. Trace it per
+  // terrain row, leaving the road profile, ground queries and zone data intact.
+  const shore=[];
+  if(TH==="coast"){
+    const [a,b]=C.seaZone;
+    for(let i=Math.round(a*M);i<=Math.round(b*M);i++){
+      const s=samples[i];
+      shore.push(s.pos.clone().addScaledVector(s.nor,C.seaSide*(W+3)));
+    }
+  }
+  const GS=1700,grid=170,TG=new T.PlaneGeometry(GS,GS,grid,grid);TG.rotateX(-Math.PI/2);const tp=TG.attributes.position;const tcol=new Float32Array(tp.count*3);
   const DKC=[0xd9c6a2,0xb4936c,0xe6ab62].map(h=>gpLin(h));const FZF=[0x9aa85e,0xc2b673,0x7f9a52,0xa39a6a,0x8fae5c,0x6f8a4a,0xb7b06c].map(h=>gpLin(h));const DES=gpSandy(C),cGrass=gpLin(C.grass).multiply(bandOn?new T.Color(0.74,0.74,0.5):new T.Color(1,1,1)),cHigh=gpLin(DES?0xe8c690:(story?0x6f8f5a:0x4f6b3a)),cShore=gpLin(story?0xe9d9b8:(C.theme?0xe6d3a3:0xb8a77c)),tmpC=new T.Color();
-  for(let i=0;i<tp.count;i++){const x=tp.getX(i)+cx,z=tp.getZ(i)+cz;const y=groundAt(x,z);tp.setXYZ(i,x,y,z);tmpC.copy(cGrass);if(TH==="inaka"&&!story){const fa=Math.floor((x*0.83+z*0.56)/44),fb=Math.floor((z*0.83-x*0.56)/36),hh=Math.abs(Math.sin(fa*12.9898+fb*78.233)*43758.5453)%1;tmpC.lerp(FZF[Math.floor(hh*FZF.length)],0.62);tmpC.multiplyScalar(0.92+0.16*((hh*7)%1));}if(RALLY){const n=nearest(x,z),hh=Math.abs(Math.sin(Math.floor(x/30)*12.9898+Math.floor(z/30)*78.233)*43758.5453)%1;tmpC.multiplyScalar(0.95+0.1*hh);tmpC.lerp(DKC[2],Math.min(0.5,Math.max(0,(y-9)/30)));if(n[0]>=0&&n[1]<48){const f=1-DK.sst(14,48,n[1]),w=DK.wadi[n[0]],dk=DK.duneK[n[0]];tmpC.lerp(DKC[0],f*w*0.8);tmpC.lerp(DKC[1],f*(1-w)*(1-dk)*0.62);}}else if(y<1.2)tmpC.lerp(cShore,Math.min(1,(1.2-y)/2));else if(y>12)tmpC.lerp(cHigh,Math.min(1,(y-12)/22));tcol[i*3]=tmpC.r;tcol[i*3+1]=tmpC.g;tcol[i*3+2]=tmpC.b;}
+  const sunGrass=gpLin("#d5c568");
+  if(meadow){cGrass.copy(gpLin("#889249"));cHigh.copy(gpLin("#797f48"));}
+  let shoreX=Infinity;
+  for(let i=0;i<tp.count;i++){const x=tp.getX(i)+cx,z=tp.getZ(i)+cz;
+    if(shore.length&&i%(grid+1)===0){
+      shoreX=-Infinity;
+      for(const p of shore)shoreX=Math.max(shoreX,p.x-0.95*Math.abs(z-p.z));
+      // Continue the headlands beyond the ends of the coastal stretch.
+      shoreX=Math.max(shoreX,shore[0].x+Math.max(0,shore[0].z-z),
+        shore[shore.length-1].x+0.06*Math.max(0,z-shore[shore.length-1].z));
+    }
+    const y=x>shoreX&&nearest(x,z)[1]>W+3?-7:groundAt(x,z);tp.setXYZ(i,x,y,z);tmpC.copy(cGrass);
+    if(meadow)tmpC.lerp(sunGrass,0.49+0.27*Math.sin(x*0.081+z*0.12)+0.21*Math.cos(z*0.22-x*0.16));
+    if(TH==="inaka"&&!story){const fa=Math.floor((x*0.83+z*0.56)/44),fb=Math.floor((z*0.83-x*0.56)/36),hh=Math.abs(Math.sin(fa*12.9898+fb*78.233)*43758.5453)%1;tmpC.lerp(FZF[Math.floor(hh*FZF.length)],0.62);tmpC.multiplyScalar(0.92+0.16*((hh*7)%1));}if(RALLY){const n=nearest(x,z),hh=Math.abs(Math.sin(Math.floor(x/30)*12.9898+Math.floor(z/30)*78.233)*43758.5453)%1;tmpC.multiplyScalar(0.95+0.1*hh);tmpC.lerp(DKC[2],Math.min(0.5,Math.max(0,(y-9)/30)));if(n[0]>=0&&n[1]<48){const f=1-DK.sst(14,48,n[1]),w=DK.wadi[n[0]],dk=DK.duneK[n[0]];tmpC.lerp(DKC[0],f*w*0.8);tmpC.lerp(DKC[1],f*(1-w)*(1-dk)*0.62);}}else if(y<1.2)tmpC.lerp(cShore,Math.min(1,(1.2-y)/2));else if(y>12)tmpC.lerp(cHigh,Math.min(1,(y-12)/22));tcol[i*3]=tmpC.r;tcol[i*3+1]=tmpC.g;tcol[i*3+2]=tmpC.b;}
   TG.setAttribute("color",new T.BufferAttribute(tcol,3));TG.computeVertexNormals();
   const ground=new T.Mesh(TG,new T.MeshLambertMaterial({map:grassTex,vertexColors:true}));ground.receiveShadow=true;scene.add(ground);
   const farMat=new T.MeshLambertMaterial({color:story?L.hill:(C.deep?0xd8c48e:(LK?(LK.sea?0x2a8fb4:0x6d93b8):(DES?0xd2a86e:0x5f7050)))});const far=new T.Mesh(new T.PlaneGeometry(7000,7000),farMat);far.rotation.x=-Math.PI/2;far.position.set(cx,C.deep?-31:(LK?-1.3:0.5),cz);scene.add(far);
   let water=null,waterTex=null;if(LK){waterTex=gpCanvasTex(256,256,(x,w,h)=>{x.fillStyle=story?"#5cc6c0":(LK.sea?"#2a8fb4":"#6d93b8");x.fillRect(0,0,w,h);for(let i=0;i<500;i++){x.fillStyle="rgba(255,255,255,.07)";x.fillRect(rnd()*w,rnd()*h,4,1.5);}x.strokeStyle="rgba(255,255,255,.35)";x.lineWidth=1.5;for(let i=0;i<30;i++){const px=rnd()*w,py=rnd()*h,l=10+rnd()*24;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+l/2,py-3,px+l,py);x.stroke();}},true);waterTex.repeat.set(40,40);
-    const wm=story?new T.MeshLambertMaterial({map:waterTex}):new T.MeshStandardMaterial({map:waterTex,roughness:LK.sea?0.3:0.12,metalness:LK.sea?0.15:0.55,envMapIntensity:LK.sea?0.8:1.4});
+    let wm;
+    if(TH==="coast"){
+      // The low sky reflects in a broken band down the bay. Reuse the scrolling
+      // ripple map for highlights, with no reflection pass or extra sampler.
+      wm=new T.ShaderMaterial({
+        uniforms:{ripples:{value:waterTex},scroll:{value:waterTex.offset},mist:{value:scene.fog.color}},
+        vertexShader:`
+          varying vec2 seaRay, waves;
+          void main(){
+            vec4 world=modelMatrix*vec4(position,1.);
+            seaRay=world.xz-cameraPosition.xz;
+            waves=uv*vec2(16.,28.);
+            gl_Position=projectionMatrix*viewMatrix*world;
+          }`,
+        fragmentShader:`
+          uniform sampler2D ripples;
+          uniform vec2 scroll;
+          uniform vec3 mist;
+          varying vec2 seaRay, waves;
+          void main(){
+            float crest=texture2D(ripples,waves+scroll).r;
+            float d=length(seaRay);
+            float band=smoothstep(.954,1.,dot(normalize(seaRay),normalize(vec2(.41,.91))));
+            vec3 blue=mix(vec3(.01,.42,.61),vec3(.015,.20,.47),smoothstep(55.,340.,d));
+            vec3 glitter=vec3(1.,.55,.16)*band*(.095+6.5*smoothstep(.18,.26,crest));
+            gl_FragColor=vec4(mix(blue+glitter+max(crest-.17,0.)*.42,mist,smoothstep(290.,850.,d)),1.);
+            #include <tonemapping_fragment>
+            #include <encodings_fragment>
+          }`
+      });
+    }else wm=story?new T.MeshLambertMaterial({map:waterTex}):new T.MeshStandardMaterial({map:waterTex,roughness:LK.sea?0.3:0.12,metalness:LK.sea?0.15:0.55,envMapIntensity:LK.sea?0.8:1.4});
     water=new T.Mesh(new T.PlaneGeometry(GS,GS),wm);water.rotation.x=-Math.PI/2;water.position.set(cx,-1.1,cz);water.receiveShadow=true;scene.add(water);}
   // ---- Mount Fuji: a huge concave-sided cone with a snow cap and its own haze ----
   const FH=470,FR=780,FJ=C.fuji||[0,-1200],fx=cx+FJ[0],fz=cz+FJ[1];
@@ -2386,8 +2781,8 @@ function gpBuild(C){
   const roadMat=story?new T.MeshLambertMaterial({map:roadTex}):RALLY?gpDakarPiste(T,rnd):new T.MeshStandardMaterial({map:WD.road||roadTex,roughness:WD.road?0.78:0.86,metalness:0.05});
   if(C.deep&&!story){const dt0=gpCanvasTex(256,512,(x,w,h)=>{x.fillStyle="#1f7e9d";x.fillRect(0,0,w,h);for(let i=0;i<5200;i++){const v=rnd();x.fillStyle=v<0.5?"rgba(8,60,90,.28)":"rgba(150,235,245,.1)";x.fillRect(rnd()*w,rnd()*h,2,2);}const gr=x.createLinearGradient(0,0,w,0);[[0,.35],[.14,0],[.86,0],[1,.35]].forEach(q=>gr.addColorStop(q[0],"rgba(4,30,60,"+q[1]+")"));x.fillStyle=gr;x.fillRect(0,0,w,h);x.fillStyle="#eafcff";x.fillRect(6,0,5,h);x.fillRect(w-11,0,5,h);x.fillStyle="rgba(234,252,255,.85)";[0,0.5].forEach(o=>x.fillRect(w/2-3,h*(0.08+o),6,h*0.13));},true);roadMat.map=dt0;roadMat.roughness=0.62;}
   if(!story&&!C.deep&&!RALLY)gpFzRoad(T,roadMat,C,L,rnd,!!WD.road);   // darker damp asphalt with a sky sheen (every course); Japan Countryside gets its own orange-centre-line paint
-  {const rm=RALLY?ribbon(-W-2.6,W+2.6,roadMat,0.03,0.03,(len/M)/30):ribbon(-W,W,roadMat,0.03,0.03,(len/M)/((WD.road?4:2)*W));if(RALLY)rm.renderOrder=-1;scene.add(rm);}
-  const vergeTex=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle=story?"#e9d9b8":(C.deep?"#d9c58f":"#7d7a66");x.fillRect(0,0,w,h);if(story){x.fillStyle="#d9785f";x.fillRect(0,0,14,h);x.fillRect(w-14,0,14,h);return;}for(let i=0;i<1200;i++){const v=100+rnd()*70|0;x.fillStyle="rgba("+v+","+(v-6)+","+(v-22)+",.6)";x.fillRect(rnd()*w,rnd()*h,2,2);}},true);
+  const rm=RALLY?ribbon(-W-2.6,W+2.6,roadMat,0.03,0.03,(len/M)/30):ribbon(-W,W,roadMat,0.03,0.03,(len/M)/((WD.road?4:2)*W));if(RALLY)rm.renderOrder=-1;scene.add(rm);
+  const vergeTex=gpCanvasTex(128,128,(x,w,h)=>{x.fillStyle=story?"#e9d9b8":(C.deep?"#d9c58f":meadow?"#b39e57":"#7d7a66");x.fillRect(0,0,w,h);if(story){x.fillStyle="#d9785f";x.fillRect(0,0,14,h);x.fillRect(w-14,0,14,h);return;}for(let i=0;i<1200;i++){const v=100+rnd()*70|0;x.fillStyle="rgba("+v+","+(v-6)+","+(v-22)+",.6)";x.fillRect(rnd()*w,rnd()*h,2,2);}},true);
   const vergeMat=new T.MeshLambertMaterial({map:vergeTex});if(!RALLY){scene.add(ribbon(-W-2.2,-W,vergeMat,-0.06,0.02,0.4));scene.add(ribbon(W,W+2.2,vergeMat,0.02,-0.06,0.4));}
   const deepCa=C.deep?gpDeepCaustics(T):null;if(deepCa)[roadMat,vergeMat,ground.material].forEach(m=>deepCa.patch(m));   // moving light on the road and the sand
   const dummy=new T.Object3D(),shared0=gpCarShared(T);
@@ -2403,16 +2798,16 @@ function gpBuild(C){
   // rail offset per side and sample: at the shoulder normally, out at the edge of the run-off round the big corners, gone along the main straight (walls there)
   const railOff=[null,null,null];[-1,1].forEach(side=>{const o=new Float32Array(M);for(let i=0;i<M;i++)o[i]=runOut[i]===side?runW+0.9:W+2.6;for(let r=0;r<2;r++){const o2=Float32Array.from(o);for(let i=0;i<M;i++){let v=0;for(let k=-5;k<=5;k++)v+=o[wrapI(i+k)];o2[i]=v/11;}o.set(o2);}railOff[side+1]=o;});
   const rail=(side,y0,y1)=>{const g=new T.BufferGeometry();const v=[],uv=[],idx=[];let d=0;const off=railOff[side+1];for(let i=0;i<=M;i++){const s=samples[i%M];const a=s.pos.clone().addScaledVector(s.nor,side*off[i%M]);const gy=groundAt(a.x,a.z);const hide=inStands(i%M);if(i)d+=samples[i%M].pos.distanceTo(samples[i-1].pos);const u=d/GP_WORLD.rail.len;v.push(a.x,hide?gy-2:gy+y0,a.z,a.x,hide?gy-2:gy+y1,a.z);uv.push(u,0,u,1);if(i<M){const k=i*2;idx.push(k,k+2,k+1,k+1,k+2,k+3);}}g.setAttribute("position",new T.Float32BufferAttribute(v,3));g.setAttribute("uv",new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const m=new T.Mesh(g,railMat);m.castShadow=!railPic;return m;};
-  [-1,1].forEach(side=>scene.add(railPic?rail(side,0.0,GP_WORLD.rail.hgt):(C.deep?rail(side,0.0,0.82):rail(side,0.45,0.78))));
+  if(TH!=="coast")[-1,1].forEach(side=>scene.add(railPic?rail(side,0.0,GP_WORLD.rail.hgt):(C.deep?rail(side,0.0,0.82):rail(side,0.45,0.78))));
   const posts=[];for(let i=0;i<M;i+=4){if(inStands(i))continue;const s=samples[i];[-1,1].forEach(side=>{const p=s.pos.clone().addScaledVector(s.nor,side*railOff[side+1][i]);posts.push([p.x,groundAt(p.x,p.z),p.z]);});}
-  const postIM=new T.InstancedMesh(new T.BoxGeometry(0.12,0.8,0.12),new T.MeshLambertMaterial({color:0x9a9ea3}),posts.length);posts.forEach((p,k)=>{dummy.position.set(p[0],p[1]+0.4,p[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();postIM.setMatrixAt(k,dummy.matrix);});if(!railPic&&!C.deep)scene.add(postIM);
+  const postIM=new T.InstancedMesh(new T.BoxGeometry(0.12,0.8,0.12),new T.MeshLambertMaterial({color:0x9a9ea3}),posts.length);posts.forEach((p,k)=>{dummy.position.set(p[0],p[1]+0.4,p[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();postIM.setMatrixAt(k,dummy.matrix);});if(!railPic&&!C.deep&&TH!=="coast")scene.add(postIM);
   // photo props (trees, lanterns, banners, torii) collect here and become one batch of camera-facing billboards
   const BB=[],bbOn=!TH&&!!WD.props,bbAdd=(type,x,y,z,s,flip)=>{BB.push([type,x,y,z,s,flip]);};
   const delin=[];for(let i=2;i<M;i+=(TH==="inaka"?9:3)){if(busy(i)||street)continue;const s=samples[i];[-1,1].forEach(side=>{const p=s.pos.clone().addScaledVector(s.nor,side*(W+1.9));delin.push([p.x,groundAt(p.x,p.z),p.z]);});}
   const delTex=gpCanvasTex(16,64,(x,w,h)=>{x.fillStyle="#f4f4f4";x.fillRect(0,0,w,h);x.fillStyle="#d8232a";x.fillRect(0,0,w,14);x.fillRect(0,28,w,10);});
   const delIM=new T.InstancedMesh(new T.CylinderGeometry(0.075,0.075,1.25,6),new T.MeshLambertMaterial({map:delTex}),delin.length);delin.forEach((p,k)=>{dummy.position.set(p[0],p[1]+0.62,p[2]);dummy.updateMatrix();delIM.setMatrixAt(k,dummy.matrix);});scene.add(delIM);
   // tall roadside poles just outside the rail, every ~26 m: near things sliding past fast is what sells speed, one extra draw call (job 1108-0900)
-  if(!C.deep&&!street&&TH!=="inaka"){const step=Math.max(4,Math.round(26/ds)),pl=[];for(let i=1;i<M;i+=step){if(busy(i))continue;const s=samples[i];[-1,1].forEach(side=>{const off=railOff[side+1][i]+1.25,p=s.pos.clone().addScaledVector(s.nor,side*off);pl.push([p.x,groundAt(p.x,p.z),p.z,Math.atan2(s.tan.x,s.tan.z)]);});}
+  if(!C.deep&&!street&&TH!=="inaka"&&TH!=="coast"){const step=Math.max(4,Math.round(26/ds)),pl=[];for(let i=1;i<M;i+=step){if(busy(i))continue;const s=samples[i];[-1,1].forEach(side=>{const off=railOff[side+1][i]+1.25,p=s.pos.clone().addScaledVector(s.nor,side*off);pl.push([p.x,groundAt(p.x,p.z),p.z,Math.atan2(s.tan.x,s.tan.z)]);});}
     if(pl.length){const g=gpBoxesGeo(T,[[0.13,5.2,0.13,0,2.6,0],[1.3,0.09,0.09,0,4.9,0],[0.09,0.09,0.09,0.52,5.0,0],[0.09,0.09,0.09,-0.52,5.0,0]]),im=new T.InstancedMesh(g,new T.MeshLambertMaterial({color:0x5b5f66}),pl.length);pl.forEach((p,k)=>{dummy.position.set(p[0],p[1],p[2]);dummy.rotation.set(0,p[3],0);dummy.scale.set(1,1,1);dummy.updateMatrix();im.setMatrixAt(k,dummy.matrix);});dummy.rotation.set(0,0,0);im.frustumCulled=false;scene.add(im);}}
   // ---- torii start gate framing the road, Horizon flags along the start straight ----
   const verm=new T.MeshStandardMaterial({color:0xc8321e,roughness:0.55}),blackM=new T.MeshStandardMaterial({color:0x151417,roughness:0.6});
@@ -2424,7 +2819,7 @@ function gpBuild(C){
   const gaku=new T.Mesh(new T.BoxGeometry(1.6,1.2,0.2),blackM);gaku.position.set(0,8.85,0);torii.add(gaku);
   if(!TH){const ti=Math.round(45/ds),st=samples[ti];torii.position.copy(st.pos);torii.lookAt(st.pos.clone().add(st.tan));scene.add(torii);}   // the torii stands just past the gantry, framing Fuji down the straight
   const flagTex=gpCanvasTex(64,128,(x,w,h)=>{const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,"#ff2d87");g.addColorStop(1,"#7a1fd6");x.fillStyle=g;x.fillRect(0,0,w,h);x.fillStyle="#fff";x.font="900 26px system-ui";x.textAlign="center";x.save();x.translate(32,64);x.rotate(Math.PI/2);x.fillText("HORIZON",0,10);x.restore();});
-  const flags=[];for(let i=0;i<M;i+=(bbOn?22:12)){if(busy(i)||street||C.theme==="desert"||TH==="inaka"||Math.abs(kap[i])>1/80)continue;const s=samples[i%M];[-1,1].forEach(side=>{const p=s.pos.clone().addScaledVector(s.nor,side*(W+5.2));flags.push([p.x,groundAt(p.x,p.z),p.z,side,s.nor.clone()]);});}
+  const flags=[];for(let i=0;i<M;i+=(bbOn?22:12)){if(busy(i)||street||TH==="coast"||C.theme==="desert"||TH==="inaka"||Math.abs(kap[i])>1/80)continue;const s=samples[i%M];[-1,1].forEach(side=>{const p=s.pos.clone().addScaledVector(s.nor,side*(W+5.2));flags.push([p.x,groundAt(p.x,p.z),p.z,side,s.nor.clone()]);});}
   const fpIM=new T.InstancedMesh(new T.CylinderGeometry(0.05,0.07,6.5,6),new T.MeshStandardMaterial({color:0xdddddd,roughness:0.4,metalness:0.6}),flags.length),flIM=new T.InstancedMesh(new T.PlaneGeometry(1.1,2.6),new T.MeshStandardMaterial({map:flagTex,side:T.DoubleSide,roughness:0.7}),flags.length);
   flags.forEach((f,k)=>{dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.position.set(f[0],f[1]+3.25,f[2]);dummy.updateMatrix();fpIM.setMatrixAt(k,dummy.matrix);dummy.position.set(f[0]+f[4].x*0.6*f[3],f[1]+5.1,f[2]+f[4].z*0.6*f[3]);dummy.lookAt(f[0]+f[4].x*5,f[1]+5.1,f[2]+f[4].z*5);dummy.updateMatrix();flIM.setMatrixAt(k,dummy.matrix);});
   fpIM.castShadow=true;flIM.castShadow=true;scene.add(fpIM);scene.add(flIM);
@@ -2447,7 +2842,7 @@ function gpBuild(C){
   const gravelMat=new T.MeshLambertMaterial({map:gravelTex}),runMat=new T.MeshLambertMaterial({map:runAsph});
   const tyreTex=gpCanvasTex(64,64,(x,w,h)=>{x.fillStyle="#1b1b1d";x.fillRect(0,0,w,h);x.fillStyle="rgba(255,255,255,.12)";for(let i=0;i<8;i++)x.fillRect(i*8,0,3,h);});
   const tyreGeo=new T.CylinderGeometry(0.5,0.5,0.72,10),tyreSpots=[];const fencePosts=[],fenceRanges=[],boards=[];
-  big.forEach(c=>{const a=c.a-8,b=c.b+10,so=c.sgn;if(!street){ribbonR(a,b,so*(W+2.2),so*runW,c.R<23?gravelMat:runMat,0.0,0.0,0.12);   // gravel trap at the hairpins and chicanes, asphalt run-off elsewhere (street courses: none, the city is right there)
+  big.forEach(c=>{const a=c.a-8,b=c.b+10,so=c.sgn;if(!street&&TH!=="coast"){ribbonR(a,b,so*(W+2.2),so*runW,c.R<23?gravelMat:runMat,0.0,0.0,0.12);   // gravel trap at the hairpins and chicanes, asphalt run-off elsewhere (street courses: none, the city is right there)
     const stepT=Math.max(1,Math.round(1.05/ds));for(let i=a+2;i<=b-2;i+=stepT){const s=samples[wrapI(i)];const p=s.pos.clone().addScaledVector(s.nor,so*(runW+0.9));const y=groundAt(p.x,p.z);tyreSpots.push([p.x,y,p.z,i]);}
     fenceRanges.push([a,b,so]);for(let i=a;i<=b;i+=Math.round(4/ds)){const s=samples[wrapI(i)];const p=s.pos.clone().addScaledVector(s.nor,so*(runW+1.8));fencePosts.push([p.x,groundAt(p.x,p.z),p.z]);}}
     [100,200,300].forEach(dist=>{const i=c.a-Math.round(dist/ds);const j=wrapI(i);if(Math.abs(kap[j])>1/250||corners.some(o=>o!==c&&j>=o.a-6&&j<=o.b+6)||inStands(j))return;const s=samples[j];const p=s.pos.clone().addScaledVector(s.nor,so*(W+4.4));boards.push([p.x,groundAt(p.x,p.z),p.z,s.tan.clone(),dist]);});});
@@ -2464,9 +2859,10 @@ function gpBuild(C){
   // main straight: concrete walls both sides, pit lane + garages on the pit side, a stepped grandstand with a roof opposite
   const concMat=new T.MeshLambertMaterial({color:story?0xe9e2d2:0xc9c7c0}),concTop=new T.MeshLambertMaterial({color:story?0xd9cfb8:0xb3b1aa});
   const SR0=standRanges[0][0]-M,SR1=standRanges[1][1];   // the straight as one index range crossing zero
-  [-1,1].forEach(side=>{wallR(SR0,SR1,W+2.4,side,0,1.05,concMat,0.1);ribbonR(SR0,SR1,side*(W+2.4),side*(W+2.95),concTop,1.05,1.05,0.1);wallR(SR0,SR1,W+2.95,side,0,1.05,concMat,0.1);});
-  const pitAsph=new T.MeshLambertMaterial({map:runAsph});ribbonR(SR0,SR1,pitSide*(W+2.95),pitSide*(W+10.5),pitAsph,-0.02,-0.02,0.12);
+  if(TH!=="coast")[-1,1].forEach(side=>{wallR(SR0,SR1,W+2.4,side,0,1.05,concMat,0.1);ribbonR(SR0,SR1,side*(W+2.4),side*(W+2.95),concTop,1.05,1.05,0.1);wallR(SR0,SR1,W+2.95,side,0,1.05,concMat,0.1);});
+  if(TH!=="coast"){const pitAsph=new T.MeshLambertMaterial({map:runAsph});ribbonR(SR0,SR1,pitSide*(W+2.95),pitSide*(W+10.5),pitAsph,-0.02,-0.02,0.12);
   const pitLineTex=gpCanvasTex(16,16,(x,w,h)=>{x.fillStyle="#f2f2f2";x.fillRect(0,0,w,h);});ribbonR(SR0,SR1,pitSide*(W+3.3),pitSide*(W+3.5),poMat(new T.MeshBasicMaterial({map:pitLineTex})),0.0,0.0,0.1);
+  }
   const garTex=gpCanvasTex(256,128,(x,w,h)=>{x.fillStyle="#d9dbe0";x.fillRect(0,0,w,h);const cols=["#d1121c","#1d5fd1","#f28a1c","#2e9e57","#8e3bd6","#d7dbe0"];for(let k=0;k<4;k++){x.fillStyle="#2a2d33";x.fillRect(k*64+6,40,52,88);x.fillStyle=cols[k%cols.length];x.fillRect(k*64+6,16,52,20);}x.fillStyle="#f4f4f4";x.font="900 14px system-ui";x.textAlign="center";[0,1,2,3].forEach(k=>x.fillText("PIT "+(k+1),k*64+32,31));});
   const crowdTex=gpCanvasTex(256,64,(x,w,h)=>{x.fillStyle="#3a3f4c";x.fillRect(0,0,w,h);x.fillStyle="#2a2e38";x.fillRect(0,0,w,10);x.fillRect(0,h-6,w,6);const cols=["#ff2d87","#ffd23f","#39c0ff","#f4f4f4","#ff7a00","#2e9e57","#d1121c","#7a4bd6"];for(let r=0;r<2;r++)for(let c=0;c<40;c++){x.fillStyle=cols[(rnd()*cols.length)|0];x.beginPath();x.arc(4+c*6.4+rnd()*2,22+r*22+rnd()*3,2.6,0,7);x.fill();x.fillStyle="#f1c9a5";x.beginPath();x.arc(4+c*6.4+rnd()*2,15+r*22,1.7,0,7);x.fill();}},true);crowdTex.repeat.set(10,1);
   const chunks=[];for(let i=SR0+6;i<=SR1-16;i+=Math.round(20/ds))chunks.push(wrapI(i));
@@ -2605,15 +3001,41 @@ function gpBuild(C){
     [0.42,0.74].forEach((f,k)=>{const s=samples[Math.floor(M*f)];const side=k?-1:1;const p=s.pos.clone().addScaledVector(s.nor,side*(W+15));const y=groundAt(p.x,p.z);if(y>0.8&&lakeF(p.x,p.z)<0.05)bbAdd("torii",p.x,y,p.z,1,false);});
     gpBillboards(T,scene,WD.props,BB,new T.Color(hazeHex),scene.fog.near,scene.fog.far,TINT,shared0.blob);}
   if(BB2.length)gpBillboards(T,scene,WD.boards,BB2,new T.Color(hazeHex),scene.fog.near,scene.fog.far,TINT,shared0.blob,GP_WORLD.boards);
-  if(BB3.length)gpBillboards(T,scene,WD.trees,BB3,new T.Color(hazeHex),scene.fog.near,scene.fog.far,TINT,shared0.blob,GP_WORLD.trees);
+  let treeLight=null;
+  if(BB3.length){
+    gpBillboards(T,scene,WD.trees,BB3,new T.Color(hazeHex),scene.fog.near,scene.fog.far,TINT,shared0.blob,GP_WORLD.trees);
+  }
+  if(gold){
+    const layers=[[rm,0],...(TW&&TW.dirtLayers||[])];
+    treeLight=gpTreeShade(layers,WD.trees,BB3,sunDir,samples,nearest,len,W,gpSandy(C),C.deep);
+  }
   // ---- distant ridges (lower in front of Fuji), clouds, sun glare ----
   const hillMat=new T.MeshStandardMaterial({color:new T.Color(L.hill),roughness:1,flatShading:true});
+  if(gold){
+    // A denser layer of warm air at the foot of the ridges, beneath normal distance fog.
+    hillMat.onBeforeCompile=sh=>{
+      sh.uniforms.air={value:hazeCol};
+      sh.vertexShader="varying float valley;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvalley=1.0-smoothstep(0.0,0.87,position.y);");
+      sh.fragmentShader="uniform vec3 air;varying float valley;\n"+sh.fragmentShader.replace("#include <tonemapping_fragment>","gl_FragColor.rgb=mix(gl_FragColor.rgb,air,0.48*valley);\n#include <tonemapping_fragment>");
+    };
+  }
   const fujiAng=Math.atan2(FJ[1],FJ[0]);
-  const nR=bandOn?0:(C.ridges!=null?C.ridges:20);for(let i=0;i<nR;i++){const a=i/nR*Math.PI*2+rnd()*0.25,r=680+rnd()*160;let da=Math.abs(a-fujiAng);da=Math.min(da,Math.PI*2-da);const inFront=da<0.55;const h=new T.Mesh(new T.IcosahedronGeometry(1,2),hillMat);h.position.set(cx+Math.cos(a)*r,-16,cz+Math.sin(a)*r);h.scale.set(150+rnd()*110,(inFront?34:(C.tree==="cedar"?95:62))+rnd()*50,150+rnd()*110);scene.add(h);}
+  const nR=bandOn?0:(C.ridges!=null?C.ridges:20);for(let i=0;i<nR;i++){const a=i/nR*Math.PI*2+rnd()*0.25,r=680+rnd()*160;let da=Math.abs(a-fujiAng);da=Math.min(da,Math.PI*2-da);const inFront=da<0.55;const h=new T.Mesh(new T.IcosahedronGeometry(1,2),hillMat);h.position.set(cx+Math.cos(a)*r,-16,cz+Math.sin(a)*r);h.scale.set(150+rnd()*110,(inFront?34:(C.tree==="cedar"?95:62))+rnd()*50,150+rnd()*110);
+    if(TH==="coast"&&h.position.x>cx){h.position.x+=480;h.scale.y*=0.24;}
+    scene.add(h);}
   const cloudTex=gpCanvasTex(256,128,(x,w,h)=>{[[70,80,40],[120,60,52],[180,78,40],[100,92,34],[150,94,36]].forEach(c=>{const g=x.createRadialGradient(c[0],c[1]-c[2]*0.3,c[2]*0.1,c[0],c[1],c[2]);g.addColorStop(0,"rgba(255,255,255,1)");g.addColorStop(0.7,"rgba(250,246,240,.85)");g.addColorStop(1,"rgba(240,236,232,0)");x.fillStyle=g;x.beginPath();x.arc(c[0],c[1],c[2],0,7);x.fill();});});
-  for(let i=0;i<(fzSky?0:(bandOn?7:16));i++){const sp=new T.Sprite(new T.SpriteMaterial({map:cloudTex,transparent:true,fog:false,opacity:bandOn?0.6:0.8,depthWrite:false}));const s=90+rnd()*90;sp.scale.set(s,s/2.2,1);sp.position.set(cx+(rnd()-0.5)*2200,170+rnd()*120,cz+(rnd()-0.5)*2200);scene.add(sp);}
+  for(let i=0;i<(fzSky?0:(bandOn?7:16));i++){const sp=new T.Sprite(new T.SpriteMaterial({map:cloudTex,transparent:true,fog:false,opacity:bandOn?(gold?0.08:0.6):0.8,depthWrite:false}));const s=90+rnd()*90;sp.scale.set(s,s/2.2,1);sp.position.set(cx+(rnd()-0.5)*2200,170+rnd()*120,cz+(rnd()-0.5)*2200);scene.add(sp);}
   for(let i=0;i<(bandOn||fzSky?0:5);i++){const sp=new T.Sprite(new T.SpriteMaterial({map:cloudTex,transparent:true,fog:false,opacity:0.75,depthWrite:false}));const s=160+rnd()*120;sp.scale.set(s,s/3,1);sp.position.set(fx+(rnd()-0.5)*700,FH*0.3+rnd()*FH*0.18-6,fz+120+rnd()*300);scene.add(sp);}
-  const glare=new T.Sprite(new T.SpriteMaterial({map:gpSoftDot(),color:new T.Color(L.glow),transparent:true,opacity:story?0.55:(fzSky?0.1:0.2),blending:T.AdditiveBlending,depthWrite:false,fog:false}));glare.material.userData.lin=1;glare.scale.set(bandOn?100:140,bandOn?100:140,1);scene.add(glare);
+  const glare=new T.Sprite(new T.SpriteMaterial({map:gold?gpCanvasTex(128,128,x=>{
+    const g=x.createRadialGradient(64,64,0,64,64,64);
+    for(const [r,a] of [[0,1],[0.052,0.96],[0.13,0.53],[0.38,0.21],[0.72,0.06],[1,0]])g.addColorStop(r,"rgba(255,255,255,"+a+")");
+    x.fillStyle=g;x.fillRect(0,0,128,128);
+  }):gpSoftDot(),color:new T.Color(L.glow),transparent:true,opacity:story?0.55:(fzSky?0.1:0.2),blending:T.AdditiveBlending,depthWrite:false,fog:false}));glare.material.userData.lin=1;glare.scale.set(bandOn?100:140,bandOn?100:140,1);
+  if(gold){
+    glare.scale.set(1040,860,1);glare.material.opacity=bandOn?0.76:0.52;
+    glare.material.color.copy(gpLin("#ffbd79"));glare.material.toneMapped=false;
+  }
+  scene.add(glare);
   // ---- corner warning boards: yellow/black chevrons on the outside of every tight bend (where the safe speed is well below top speed),
   // pointing the way it turns, and a JUMP! board before every crest, so Prince learns where to brake ----
   if(!story){const chev=dirn=>gpCanvasTex(256,128,(x,w,h)=>{x.fillStyle="#FFDE47";x.fillRect(0,0,w,h);x.fillStyle="#1A1A24";x.lineWidth=10;x.strokeStyle="#1A1A24";x.strokeRect(5,5,w-10,h-10);
@@ -2634,7 +3056,7 @@ function gpBuild(C){
       postL.forEach((q,k)=>{dummy.position.set(q[0],q[1],q[2]);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();pm.setMatrixAt(k,dummy.matrix);});scene.add(pm);}
     window.__gp_signs={chevrons:boards["-1"].length+boards["1"].length,jumps:jb.length};}
   // ---- cars on the grid ----
-  const shared=shared0;shared.flameTex=WD.flame||null;
+  const shared=shared0;shared.realRace=gpReal();shared.sun=gold?sunDir:null;shared.flameTex=WD.flame||null;
   if(!story){const ct=new T.Color(1,1,1).lerp(gpLin(L.sun),0.3).multiply(TINT);ct.multiplyScalar(1/Math.max(ct.r,ct.g,ct.b));shared.carTint=ct;}   // sunset rim/tint for the photo cars, matched to the route light
   const others=gpRivalCars(C.id);
   const pname=(P&&typeof P.name==="string"&&P.name.trim())?P.name.trim().split(/\s+/)[0]:"You";
@@ -2642,7 +3064,7 @@ function gpBuild(C){
   const pics=story?{}:(window._gpPics||{});   // the storybook look keeps the drawn 3D cars (the ink filter buries a photo)
   const glbs=story?{}:(window._gpGlb||{});   // real 3D models (GLB) win over the photo sprites when they loaded
   const pace=gpPaceMul();const karts=racers.map((r,i)=>{const m=(GP_GLB[r.car.id]&&glbs[r.car.id])?gpBuildGlbCar(T,r.car,glbs[r.car.id],r.netPaint||gpGlbPaintFor(r.car,r.player),shared):(GP_PICS[r.car.id]&&pics[r.car.id])?gpBuildPicCar(T,r.car,pics[r.car.id],shared):r.car.type==="bike"?gpBuildBikeDrawn(T,r.car,r.css,shared):gpBuildCar(T,r.car,r.css,shared);scene.add(m.g);gpNameLivery(T,m,r.livery,r.netPaint||(r.player?gpGlbPaintFor(r.car,true):r.css),shared);const st=gpStats(NET?GPN_STD:r.car);st.max*=pace;st.accel*=0.75;if(r.player&&gpMode()==="race"){const U=gpUpState();if(!NET){st.max*=1+0.02*U.speed;st.accel*=1+0.06*U.launch;}gpUpFit(T,m,true,shared);}   // online: everyone races on the car's own numbers, upgrades are looks only
-    return{racer:r,player:r.player,net:NET&&!r.player,netUid:r.netUid,...m,...st,t:0,x:0,px:0,speed:0,lap:0,spin:0,drift:0,off:0,hop:0,roll:0,pitch:0,steerVis:0,st1:0,steerIn:0,sv:0,dHold:0,wasBrake:false,lockT:0,gasT:0,wallT:0,knock:0,headA:0,headV:0,wallRec:0,leanT:0,liftT:0,chatter:0,yaw:null,lastSpeed:0,wheelPhase:0,wheelRadius:m.S.radR*m.g.scale.x,travel:0,skidD:0,ahead:true,started:false,pos:new T.Vector3(),draft:false,brakeOn:false,load:0,squeal:0,loss:null,lossA:0,lossCool:0,overT:0,air:false,airT:0,vy:null,y:0,ry:null,sq:0,sqV:0,hang:0,pS:null,aiSkill:(r.player?1:((GP_MOTO.pack&&gpPK().lad?gpPK().lad[0]+(i%3)*gpPK().lad[1]:0.95+(i%3)*0.025)+r.car.handle*0.006)*(gpPace()!=="gentle"?1:0.97)*(gpPK().skill||1)*(NET||r.player?1:gpRivK(C.id)))};});
+    return{racer:r,player:r.player,net:NET&&!r.player,netUid:r.netUid,...m,...st,t:0,x:0,px:0,speed:0,lap:0,spin:0,drift:0,off:0,hop:0,roll:0,pitch:0,steerVis:0,st1:0,steerIn:0,sv:0,dHold:0,wasBrake:false,lockT:0,gasT:0,wallT:0,knock:0,headA:0,headV:0,wallRec:0,leanT:0,liftT:0,chatter:0,yaw:null,lastSpeed:0,wheelPhase:0,wheelRadius:m.S.radR*m.g.scale.x,travel:0,skidD:0,skidLast:[new T.Vector3(),new T.Vector3()],ahead:true,started:false,pos:new T.Vector3(),draft:false,brakeOn:false,load:0,squeal:0,loss:null,lossA:0,lossCool:0,overT:0,air:false,airT:0,vy:null,y:0,ry:null,sq:0,sqV:0,hang:0,pS:null,aiSkill:(r.player?1:((GP_MOTO.pack&&gpPK().lad?gpPK().lad[0]+(i%3)*gpPK().lad[1]:0.95+(i%3)*0.025)+r.car.handle*0.006)*(gpPace()!=="gentle"?1:0.97)*(gpPK().skill||1)*(NET||r.player?1:gpRivK(C.id)))};});
   {const me0=karts.find(k=>k.player),PK=gpPK(),RK=gpRivK(C.id);if(!NET)karts.forEach(k=>{if(!k.player)k.max=Math.max(me0.max*(PK.capLo||0.9),Math.min(k.max,me0.max*(PK.cap||1.05)))*RK;});
     if(!NET&&GP_MOTO.pack)karts.forEach(k=>{if(k.player)return;k.form=1+(Math.random()-0.5)*2*(PK.form||0);k.wPer=18+Math.random()*16;k.wPh=Math.random()*Math.PI*2;k.towS=0;});}   // job 1118-1540: each rival's form of the day + its own slow pace wave   // every rival's top speed sits in a tight band around the player's car (so no race is won or lost on the car draw), times the track's measured pace number
   const rows=karts.length,pitch=8/(len/M);karts.forEach((k,i)=>{const row=NET?(k.racer.rank+(GPN.race.shift||0))%rows:(k.player?rows-1:i-1);k.t=((M-5-row*pitch)/M)%1;k.x=(row%2?0.4:-0.4)*(rows>1?1:0);k.px=k.x;});
@@ -2672,17 +3094,17 @@ function gpBuild(C){
   // ---- particles: tyre smoke, dust, sparks, cherry petals; skid marks ----
   const smoke=gpSmoke(T,scene,150,WD.smoke||gpSoftDot(),scene.fog),dust=GP_DUST[C.theme]?gpParticles(T,scene,GP_DUST[C.theme].pool,GP_DUST[C.theme].size,false,GP_DUST[C.theme].op):gpParticles(T,scene,120,1.6,false,0.4),sparks=gpParticles(T,scene,160,0.6,true);
   const petals=C.tree==="cherry"?gpParticles(T,scene,160,WD.petal?0.42:0.32,false,0.9,WD.petal||null):null;
-  const skidGeo=new T.PlaneGeometry(0.18,1.0);skidGeo.rotateX(-Math.PI/2);const SK=700,skidLife=new Float32Array(SK),skidFade=new T.InstancedBufferAttribute(new Float32Array(SK),1);skidGeo.setAttribute("aFade",skidFade);
+  const skidGeo=new T.PlaneGeometry(0.265,1.0);skidGeo.rotateX(-Math.PI/2);const SK=700,skidLife=new Float32Array(SK),skidFade=new T.InstancedBufferAttribute(new Float32Array(SK),1);skidGeo.setAttribute("aFade",skidFade);
   const skidMat=new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
     vertexShader:"attribute float aFade;varying float vFade;varying vec2 vUv;void main(){vFade=aFade;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}",
-    fragmentShader:"varying float vFade;varying vec2 vUv;void main(){float side=smoothstep(0.0,0.16,min(vUv.x,1.0-vUv.x));float ends=smoothstep(0.0,0.08,min(vUv.y,1.0-vUv.y));gl_FragColor=vec4(vec3(0.01),0.48*vFade*side*ends);}"});skidMat.toneMapped=false;
+    fragmentShader:"varying float vFade;varying vec2 vUv;void main(){float side=smoothstep(0.0,0.16,min(vUv.x,1.0-vUv.x));float ends=smoothstep(0.0,0.045,min(vUv.y,1.0-vUv.y));float tread=0.86+0.14*cos(vUv.x*31.416);gl_FragColor=vec4(0.046,0.043,0.06,0.79*vFade*side*ends*tread);}"});skidMat.toneMapped=false;
   const skids=new T.InstancedMesh(skidGeo,skidMat,SK);skids.material.userData.lin=1;
   dummy.position.set(0,-999,0);dummy.rotation.set(0,0,0);dummy.scale.set(0.0001,0.0001,0.0001);dummy.updateMatrix();for(let i=0;i<SK;i++)skids.setMatrixAt(i,dummy.matrix);skids.frustumCulled=false;scene.add(skids);
   // convert plain colours from sRGB to linear once (colours look right with sRGB output + tone mapping)
   const seen=new Set();scene.traverse(o=>{if(o===sky||o===fuji)return;const ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);ms.forEach(m=>{if(!m||seen.has(m)||m.isShaderMaterial||m.isPointsMaterial)return;seen.add(m);if(m.userData.lin)return;m.userData.lin=1;
     if(m.color&&!(o.isInstancedMesh&&o.instanceColor)&&!m.map)m.color.convertSRGBToLinear();if(m.emissive&&!m.emissiveMap)m.emissive.convertSRGBToLinear();});});
   R3={T,C,renderer,scene,camera,curve,samples,M,W,len,karts,me:karts.find(k=>k.player),keys:{},touchDir:0,brake:false,gas:false,drift:false,autoGas:gpAuto(),kap,vProf,vLim,lineX,corners,big,grip:GRIP,groundAt,shake:0,lossLog:[],jumpLog:[],t0:performance.now(),time:0,countdown:3.8,phase:"intro",cdReq:false,cdLog:[],frameN:0,goAt:0,done:false,raf:null,last:performance.now(),camPos:new T.Vector3(),msgT:0,place:5,board:[],
-    sun,sky,band,glare,sunDir,sunOff:sunDir.clone().multiplyScalar(170),envRT,smoke,dust,sparks,petals,skids,skidLife,skidFade,skN:0,dummy,setLights,setScreen,screenTxt:"",fov:60,pr:pr0,fpsT:0,fpsN:0,fps:0,lowT:0,shadowsOn:true,tmpV:new T.Vector3(),tmpV2:new T.Vector3(),tmpV3:new T.Vector3(),tmpV4:new T.Vector3(),camYaw:null,teleV:new T.Vector3(),teleShadow:new T.Vector3(),teleSprite:new T.Vector3(),UP,story,
+    sun,sky,band,glare,treeLight,sunDir,sunOff:sunDir.clone().multiplyScalar(170),envRT,smoke,dust,sparks,petals,skids,skidLife,skidFade,skN:0,dummy,setLights,setScreen,screenTxt:"",fov:60,pr:pr0,fpsT:0,fpsN:0,fps:0,lowT:0,shadowsOn:true,tmpV:new T.Vector3(),tmpV2:new T.Vector3(),tmpV3:new T.Vector3(),tmpV4:new T.Vector3(),camYaw:null,teleV:new T.Vector3(),teleShadow:new T.Vector3(),teleSprite:new T.Vector3(),UP,story,
     gates,trapT:trapI/M,trapBest:0,gear:1,tachT:0,post,mode:gpMode(),notes,notesGot:0,notesTotal:notes.length*C.laps,song:[],lastDeg:4,songDirty:1,water,waterTex,fx:$("gp3Fx"),fxW:16,fxH:9,sk:{chain:0,mult:1,total:0,idle:0,list:[],dirty:1,clean:0,cool:0},bumpT:9,upGrip:(gpMode()==="race"&&!NET)?1+0.04*gpUpState().tyres:1,online:NET,netGo:0,cLog:null,sunTint:new T.Color(L.sun).lerp(new T.Color(1,1,1),0.35),skyTint:new T.Color(L.mid).lerp(new T.Color(L.hor),0.4),traffic:TR,tw:TW,megaTex,splash:TH==="coast"?gpParticles(T,scene,140,0.9,false,0.55):null};R3.bodies=R3.karts.concat(TR?TR.cars:[]);R3.fzSky=fzSky;R3.L0=L;R3.skyMat=skyMat;if(!story)gpFzInit(T,renderer,phone);
   window.__gp={fz:!!R3.fz,fps:0,pr:pr0,shadows:true,playerWheelPhase:0,wheelPhase:0,playerSpeed:0,speed:0,wheelRadius:R3.me.wheelRadius,cameraFov:60,cameraOffsetFromCar:0,cameraOffset:0,cameraOffsetVector:{x:0,y:0,z:0},playerShadowWorldY:0,shadowY:0,bodyRoll:0,spriteBottomY:R3.me.pos.y,smokeCount:0,rendererCalls:0,renderCalls:0,wheelPatchDrawCalls:0,wheelPatchState:R3.me.pic?"sharp":"3d",wheelPatchVisible:false,wheelPatchFrame:R3.me.pic?R3.me.pic.frame:null,wheelPatchKind:R3.me.pic&&R3.me.pic.wheelPatch?R3.me.pic.wheelPatch.kind:"3d",phys:{slipDeg:0,steerIn:0,sv:0,drift:0,x:0,speed:0},cam:{}};gpBakeInit();gpToonInit();gpFxInit();gpCarEnvApply();
   // keyboard
@@ -2729,7 +3151,7 @@ function gpBuild(C){
   const wrapEl=$("gp3");
   R3.onResize=()=>{if(!R3)return;const w=wrapEl.clientWidth||720,h=(wrapEl.classList.contains("net")&&canvas.clientHeight>50?canvas.clientHeight:wrapEl.clientHeight)||Math.round(w*9/16);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();const pr=renderer.getPixelRatio();R3.vpW=w*pr;R3.vpH=h*pr;R3.smoke.mat.uniforms.scale.value=h*pr*0.72;R3.smoke.mat.uniforms.maxPx.value=h*pr*(R3.me&&R3.me.glb?0.5:0.08);if(R3.post)R3.post.resize(w,h,renderer.getPixelRatio());if(R3.fz)R3.fz.resize(w,h,renderer.getPixelRatio());if(R3.fx){R3.fxW=Math.max(16,Math.round(w/2));R3.fxH=Math.max(9,Math.round(h/2));R3.fx.width=R3.fxW;R3.fx.height=R3.fxH;}const ck=$("gp3Ck");if(ck){const q=Math.min(2,window.devicePixelRatio||1);ck.width=Math.round(w*q);ck.height=Math.round(h*q);}};
   R3.onOrient=()=>{[150,400,900].forEach(ms=>setTimeout(()=>{if(R3)R3.onResize();},ms));};
-  window.addEventListener("resize",R3.onResize);window.addEventListener("orientationchange",R3.onOrient);if(R3.me.glb){R3.smoke.lim=0.95;R3.smoke.base=0.85;R3.smoke.cap=150;const sc=R3.sunTint||new T.Color(1,1,1),sk=R3.skyTint||new T.Color(0.8,0.82,0.9);R3.smoke.mat.uniforms.tint.value.copy(sc).multiplyScalar(1.2);R3.smoke.mat.uniforms.shade.value.copy(sk).multiplyScalar(0.97);}if(R3.C.theme==="dakar"){R3.smoke.mat.uniforms.tint.value.setRGB(0.93,0.66,0.36);R3.smoke.mat.uniforms.shade.value.setRGB(0.62,0.42,0.24);}R3.onResize();   // smoke takes the scene light: warm sun on top, sky-blue shade underneath
+  window.addEventListener("resize",R3.onResize);window.addEventListener("orientationchange",R3.onOrient);if(R3.me.glb){R3.smoke.lim=0.58;R3.smoke.base=0.72;R3.smoke.cap=150;const sc=R3.sunTint||new T.Color(1,1,1),sk=R3.skyTint||new T.Color(0.8,0.82,0.9);R3.smoke.mat.uniforms.tint.value.copy(sc).multiplyScalar(1.2);R3.smoke.mat.uniforms.shade.value.copy(sk).multiplyScalar(0.97);}if(R3.C.theme==="dakar"){R3.smoke.mat.uniforms.tint.value.setRGB(0.93,0.66,0.36);R3.smoke.mat.uniforms.shade.value.setRGB(0.62,0.42,0.24);}R3.onResize();   // smoke takes the scene light: warm sun on top, sky-blue shade underneath
   GPA.under=0;GPA.startEngine();
   // the track + car line is said BEFORE the count; the count starts when that clip ends (never speaks "three, two, one")
   const voiceOn=typeof DB!=="undefined"&&DB&&DB.sound&&!(typeof _voiceUnlocked!=="undefined"&&!_voiceUnlocked);
@@ -2861,7 +3283,7 @@ function gpBoxesGeo(T,L){const P=[],N=[];L.forEach(b=>{const[w,h,d,cx,cy,cz]=b,x
   const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(P,3));g.setAttribute("normal",new T.Float32BufferAttribute(N,3));return g;}
 /* chase framing (job 1108-0900): car low and centred, horizon near 40% from the top. Upright phones sit a little further back and higher. */
 function gpChaseRig(tall,car){const t=car&&car.type;if(t==="bike")return Object.assign({},GP_BIKE_CAM[tall?"tall":"wide"]);   // job 1118: the bike gets its own lower, closer lens so it is big and its lean reads against a level horizon
-  const h=t==="truck"?1.9:(t==="suv"?0.9:0),r=tall?{back:7.2,up:3.7,ahead:9,ly:1.15,fl:3.4}:{back:5.2,up:2.35,ahead:13,ly:0.35,fl:1.4};r.back+=h;r.up+=h*0.3;return r;}
+  const h=t==="truck"?1.9:(t==="suv"?0.9:0),r=tall?{back:7.2,up:3.7,ahead:9,ly:1.15,fl:3.4}:{back:6.32,up:2.22,ahead:12,ly:0.04,fl:1.4};r.back+=h;r.up+=h*0.3;return r;}
 const GP_BIKE_CAM={tall:{back:5.6,up:2.8,ahead:9,ly:1.0,fl:2.5,fov:68},wide:{back:4.2,up:1.9,ahead:13,ly:0.45,fl:1.2}};   // tall: a longer lens than the cars' 76 deg, so the road just in front of the camera is not stretched (it looked blurry)
 /* the cockpit: roof edge + mirror, A-pillars, a carbon dash, a wheel that turns with the steering, and a digital display
    (big mph, gear, a shift-light bar, place + lap). Drawn on one 2D canvas under the touch controls. */
@@ -3026,13 +3448,13 @@ function gpWallHit(kt,sd,vOut,dt,inp){const XS=R3.W-1.2,V=R3.tmpV,vF=Math.max(0,
   if(fresh){kt.lossCool=Math.max(kt.lossCool||0,1.5);const head=ang>=0.7,deg=Math.round(ang*57.3),v0=kt.speed;kt.drift=0;kt.wallT=0.35;kt.knock=Math.min(1,0.35+vOut);
     kt.loss=null;kt.headA=kt.headA+(kt.lossA||0);kt.lossA=0;   // the slide stops at the wall; the spring below brings the nose back from where it is
     kt.headA=Math.max(-0.5,Math.min(0.5,kt.headA));kt.headV=0;
-    if(head){kt.speed=Math.max(Math.min(kt.speed,5),kt.speed*0.6);kt.sv=-sd*Math.min(0.42,0.12+vOut*0.12);kt.wallRec=0.9;GPA.play("bump");R3.shake=Math.max(R3.shake,0.22);}
-    else{kt.speed*=1-Math.min(0.06,0.02+ang*0.1);kt.sv=-sd*Math.min(0.1,0.03+vOut*0.05);kt.wallRec=Math.max(kt.wallRec||0,0.45);if(vOut>0.3)GPA.play("bump");}
+    if(head){kt.speed=Math.max(Math.min(kt.speed,5),kt.speed*(gpPace()==="gentle"?0.82:0.69));kt.sv=-sd*Math.min(0.54,0.27+vOut*0.16);kt.wallRec=0.72;GPA.play("bump");R3.shake=Math.max(R3.shake,0.22);}
+    else{kt.speed*=1-Math.min(0.06,0.02+ang*0.1);kt.sv=-sd*Math.min(0.39,0.09+vOut*0.24);kt.wallRec=Math.max(kt.wallRec||0,0.53);if(vOut>0.3)GPA.play("bump");}
     R3.hitT=R3.simT||0;R3.sk.clean=0;
     const lg=R3.hitLog||(R3.hitLog=[]);lg.push({t:+(R3.simT||0).toFixed(2),deg,kind:head?"head-on":"scrape",v0:Math.round(v0*3.6),v1:Math.round(kt.speed*3.6)});
     gpWallFx(kt,sd,head?16:9);}
   else if(kt.speed>6&&(inp===sd||Math.abs(kt.steerIn)>0.3&&kt.steerIn*sd>0)){   // still leaning on it: scrape along, a light drag, sparks trail
-    kt.speed*=1-0.14*dt;kt.headA*=Math.exp(-5*dt);kt.scr=(kt.scr||0)+dt*26;if(kt.scr>=1){gpWallFx(kt,sd,Math.floor(kt.scr));kt.scr=0;}}}
+    kt.speed*=1-0.085*dt;kt.headA*=Math.exp(-5*dt);kt.scr=(kt.scr||0)+dt*26;if(kt.scr>=1){gpWallFx(kt,sd,Math.floor(kt.scr));kt.scr=0;}}}
 function gpWallFx(kt,sd,n){kt.bumpT=0;const V=R3.tmpV,R=R3,tn=R.curve.getTangentAt(kt.t),sandy=gpSandy(R.C);kt.g.updateMatrixWorld(true);V.set(sd*-(kt.S.w/2),0.35,0.4);kt.g.localToWorld(V);
   for(let q=0;q<n;q++){if(sandy){if(!(GP_DUST[R.C.theme]&&q%2))R.dust.emit(V.x,V.y,V.z,tn.x*kt.speed*0.3+(Math.random()-0.5)*3,0.8+Math.random()*1.6,tn.z*kt.speed*0.3+(Math.random()-0.5)*3,0.8,0.66,0.46,1.0);}
     else R.sparks.emit(V.x,V.y,V.z,tn.x*kt.speed*0.55+(Math.random()-0.5)*4,1+Math.random()*2.5,tn.z*kt.speed*0.55+(Math.random()-0.5)*4,1,0.75,0.3,0.35);}}
@@ -3475,6 +3897,25 @@ function gpRivalGuard(dt,waiting){const R=R3;if(!R||R.online||R.mode!=="race")re
     k.t=t;if(!f(k.lap))k.lap=f(k.gLap)?k.gLap:R.me.lap;k.x=R.lineX[i];k.px=k.x;k.air=false;k.vy=null;k.speed=f(k.speed)?Math.min(Math.max(0,k.speed),R.vProf[i]):R.vProf[i]*0.6;k.spin=0;k.errT=0;
     if(!f(k.pos.x)||!f(k.pos.y)||!f(k.pos.z)){const P0=R.curve.getPointAt(t);k.pos.copy(P0);k.g.position.copy(P0);}
     (R.rivGuard=R.rivGuard||[]).push({t:+(R.simT||0).toFixed(1),car:k.racer&&k.racer.car.id,why:nan?"nan":"far"});}}
+// Span consecutive rear contact points instead of projecting backwards along the body heading.
+// The direction of travel and wheel heading differ most when the rear steps out.
+function gpTyreTrail(k,point,side){
+  const last=k.skidLast[side<0?0:1],R=R3;
+  point.y-=0.05*k.g.scale.x; // emission point is 10 cm above the car origin, asphalt is at +3 cm
+  if(k.skidD){
+    const dx=point.x-last.x,dy=point.y-last.y,dz=point.z-last.z,dist=Math.hypot(dx,dy,dz);
+    if(dist<0.68)return;
+    if(dist<6){
+      const D=R.dummy,i=R.skN;
+      D.position.addVectors(point,last).multiplyScalar(0.5);
+      D.rotation.set(-Math.asin(dy/dist),Math.atan2(dx,dz),0,"YXZ");
+      D.scale.set(k.bike?0.64:1,1,dist+0.12);D.updateMatrix();
+      R.skids.setMatrixAt(i,D.matrix);R.skids.instanceMatrix.needsUpdate=true;
+      R.skidLife[i]=5;R.skidFade.setX(i,1);R.skN=(i+1)%R.skidLife.length;
+    }
+  }
+  last.copy(point);
+}
 function gpUpdate(dt,waiting){
   gpRivalGuard(dt,waiting);const {karts,samples,M,len,T,me}=R3;
   const k=R3.keys;const left=k["arrowleft"]||k["a"]||R3.touchDir<0,right=k["arrowright"]||k["d"]||R3.touchDir>0,gas=R3.autoGas||k["arrowup"]||k["w"]||R3.gas||(me.jetGas>0&&me.speed<R3.vProf[Math.floor(me.t*R3.M)%R3.M]),driftKey=k[" "]||k["x"];let brake=k["arrowdown"]||k["s"]||R3.brake;
@@ -3497,15 +3938,15 @@ function gpUpdate(dt,waiting){
       // drift: tap BRAKE (or the drift key) while steering at speed to start it; it then holds while you keep steering into the
       // bend (GAS on, brake not needed), and ends cleanly when you let go of the steering or steer the other way
       const driftBtn=(brake||driftKey)&&inp!==0;
-      if(!kt.drift&&driftBtn&&spd0>0.42&&!offroad&&!waiting&&!kt.air&&!kt.loss){kt.drift=inp;kt.off=0;kt.dHold=0;}
-      if(kt.drift){kt.off=offroad?kt.off+dt:0;kt.dHold=inp===kt.drift?0:kt.dHold+dt;if(kt.dHold>(inp===-kt.drift?0.22:0.4)||kt.off>0.6||spd0<0.3)kt.drift=0;}
+      if(!kt.drift&&driftBtn&&spd0>0.34&&kt.wallRec<=0&&!offroad&&!waiting&&!kt.air&&!kt.loss){kt.drift=inp;kt.off=0;kt.dHold=0;}
+      if(kt.drift){kt.off=offroad?kt.off+dt:0;kt.dHold=inp===kt.drift?0:kt.dHold+dt;if(kt.dHold>(inp===-kt.drift?0.16:0.28)||kt.off>0.6||spd0<0.24)kt.drift=0;}
       const braking=brake&&!waiting;if(braking&&!kt.wasBrake&&spd0>0.6)kt.lockT=0.45;kt.wasBrake=braking;if(kt.lockT>0)kt.lockT-=dt;
       kt.brakeOn=braking;
       if(!gas||waiting)kt.gasT=0;
       if(waiting)kt.speed=0;
       else if(kt.jet)gpJetSpeed(kt,dt);
       else if(kt.air)kt.speed*=1-0.015*dt;   // flying: no grip for the pedals
-      else if(brake){kt.speed=kt.speed>0.3?Math.max(0,kt.speed-(kt.drift?14:24)*dt):Math.max(-5,kt.speed-5*dt);}
+      else if(brake){kt.speed=kt.speed>0.3?Math.max(0,kt.speed-(kt.drift?10:24)*dt):Math.max(-5,kt.speed-5*dt);}
       else if(gas||kt.boostT>0||kt.speed<0){kt.gasT+=dt;const launch=(kt.speed<maxNow*0.5?Math.min(1,0.62+kt.gasT*1.5):1);   // pull builds over the first ~0.25 s instead of jumping
         kt.speed+=(maxNow-kt.speed)*Math.min(1,dt*(kt.speed<maxNow?kt.accel/10*launch*(kt.boostT>0?2.4:1)*(1+(kt.cu||0)*1.5):(offroad?1.1:2.2)));}
       else{kt.speed=Math.max(0,kt.speed-(2.5+0.06*kt.speed)*dt);if(kt.speed>maxNow)kt.speed+=(maxNow-kt.speed)*Math.min(1,dt*(offroad?1.1:2.2));}   // coasting
@@ -3529,10 +3970,16 @@ function gpUpdate(dt,waiting){
     else{kt.x+=Math.sign(kap)*(ex*1.7+0.12*spd*Math.min(1,ratio))*dt;if(ex>0&&!waiting)kt.speed=Math.max(0,kt.speed-ex*9*dt);}
     if(kt.player&&!waiting){
       // lateral speed follows the smoothed stick with some inertia, so the car carries its weight across the road
-      let tgt;if(kt.drift){const same=inp===kt.drift,opp=inp===-kt.drift;tgt=kt.drift*kt.steer*Math.max(.35,spd)*(same?0.32:(opp?-0.3:0.14));}
+      let tgt;if(kt.drift){
+        const into=kt.steerIn*kt.drift;
+        tgt=kt.drift*kt.steer*Math.max(0.35,spd)*(0.055+into*0.215);
+        if(inp===-kt.drift)tgt=-kt.drift*0.46;
+      }
       else tgt=kt.steerIn*kt.steer*(R3.mode==="free"?0.36:0.42)*Math.max(.4,spd);
+      // Let the suspension rebound before accepting pressure back into the same rail.
+      if(kt.wallRec>0&&tgt*kt.x>0)tgt*=Math.max(0,1-kt.wallRec*3);
       if(kt.loss)tgt*=0.35;   // sliding: the steering only half answers until the car gathers itself
-      if(kt.jet)kt.sv=0;else if(kt.air&&!kt.wet)kt.sv*=Math.exp(-0.4*dt);else kt.sv+=(tgt-kt.sv)*Math.min(1,dt*(kt.drift?2.8:(kt.wet?(kt.air?1.7:3.2):4.5)));kt.x+=kt.sv*dt;   // under water the car floats: the steering takes a moment longer to bite, and it still answers on the way down
+      if(kt.jet)kt.sv=0;else if(kt.air&&!kt.wet)kt.sv*=Math.exp(-0.4*dt);else kt.sv+=(tgt-kt.sv)*(1-Math.exp(-dt*(kt.drift?3.4:(kt.wet?(kt.air?1.7:3.2):5))));kt.x+=kt.sv*dt;   // under water the car floats: the steering takes a moment longer to bite, and it still answers on the way down
     }
     else if(!kt.player){if(!kt.air)kt.x+=gpRivalSteer(kt,i,waiting)*dt;if(kt.bv){kt.x+=kt.bv*dt;kt.bv*=Math.exp(-5*dt);if(Math.abs(kt.bv)<0.002)kt.bv=0;}}
     if(kt.air&&!(kt.jet&&(kt.player||kt.jet.ph==="fly"))&&Math.abs(kt.x)>0.8)kt.x-=Math.sign(kt.x)*(Math.abs(kt.x)-0.8)*2.6*dt;   // flying cars ease in from the edge: a landing is always on the road, never against the wall
@@ -3580,13 +4027,15 @@ function gpUpdate(dt,waiting){
       leanT=Math.max(-B.max,Math.min(B.max,leanT));G.rollV+=((leanT-kt.roll)*B.k-G.rollV*B.c)*dt;G.rollV=Math.max(-B.vmax,Math.min(B.vmax,G.rollV));kt.roll=Math.max(-B.max,Math.min(B.max,kt.roll+G.rollV*dt));
       const pitchT=waiting?0:Math.max(B.pitch[0],Math.min(B.pitch[1],-acc*0.0012+(kt.brakeOn&&spd>0.15?0.012:0)));G.pitchV+=((pitchT-kt.pitch)*B.pk-G.pitchV*B.pc)*dt;kt.pitch=Math.max(B.pitch[0]-0.004,Math.min(B.pitch[1]+0.004,kt.pitch+G.pitchV*dt));}
     else if(kt.glb){   // model cars: body on springs (a touch of overshoot) - leans out of corners and slides, dives on the brakes, squats on launch
-      // roll saturates softly at ~6 deg in the hardest corners / slides; dive reaches ~3.7 deg on the brakes. The body turns about a
+      // roll saturates softly at ~8.6 deg in the hardest corners / slides; dive reaches ~4.3 deg on the brakes. The body turns about a
       // roll centre 0.32 m up (not the ground), so the outside drops onto its wheels and the inside lifts, and the tyres stay on the road.
-      const G=kt.glb,lat=kt.player?-kt.sv*0.2:-vx*0.07,RM=0.125;
-      const rawR=yawRate*0.19*spd+lat+(kt.drift?-kt.drift*0.06:0),rollT=waiting?0:RM*Math.tanh(rawR/RM);
-      G.rollV+=((rollT-kt.roll)*70-G.rollV*11)*dt;kt.roll+=G.rollV*dt;
-      const pitchT=waiting?0:Math.max(-0.045,Math.min(0.065,-acc*0.0034+(kt.brakeOn&&spd>0.15?0.038:0)));
-      G.pitchV+=((pitchT-kt.pitch)*70-G.pitchV*8.5)*dt;kt.pitch+=G.pitchV*dt;
+      const G=kt.glb,lat=kt.player?-0.05*kt.sv-0.058*kt.steerIn*kt.steer*spd:-vx*0.07,RM=0.15;
+      const rawR=yawRate*0.34*spd+lat-kt.drift*0.11,rollT=waiting||kt.air?0:RM*Math.tanh(rawR/RM);
+      G.rollV+=((rollT-kt.roll)*84-G.rollV*12)*dt;kt.roll+=G.rollV*dt;
+      const pitchT=waiting||kt.air?0:Math.max(-0.062,Math.min(0.075,-acc*0.0055+(kt.brakeOn&&spd>0.15?0.036:0)));
+      G.pitchV+=((pitchT-kt.pitch)*85-G.pitchV*11)*dt;kt.pitch+=G.pitchV*dt;
+      const load=waiting||kt.air?0:-Math.min(0.016,Math.abs(acc)*0.0008);
+      G.heaveV+=((load-G.heave)*106-G.heaveV*13)*dt;G.heave+=G.heaveV*dt;kt.body.position.y+=G.heave;
       kt.body.position.y+=-Math.abs(kt.roll)*0.03-Math.max(0,kt.pitch)*0.2;}   // the body sits down a little into the lean / dive
     else{const rollT=Math.max(-rollMax,Math.min(rollMax,yawRate*0.18*spd-vx*0.04+(kt.drift?-kt.drift*0.05:0)));kt.roll+=(rollT-kt.roll)*Math.min(1,dt*settle);
     const pitchMax=kt.pic?0.008:0.045,pitchT=Math.max(-pitchMax,Math.min(pitchMax,-acc*(kt.pic?0.00055:(heavy?0.0034:0.003))));kt.pitch+=(pitchT-kt.pitch)*Math.min(1,dt*settle);}
@@ -3614,15 +4063,16 @@ function gpUpdate(dt,waiting){
     if(kt.pic){if(!kt.player&&!waiting&&spd>0.8&&Math.random()<dt*0.1)gpFlame(kt,0.3);gpPicUpdate(kt,dt,R3.camPos,kt.player?((left?-1:0)+(right?1:0)):0);}
     // effects: tyre smoke + skid marks only for a real drift/brake-slide; dust stays off-road
     const near=kt.player||(kt.pos.distanceToSquared(me.pos)<2500&&kt.pos.distanceToSquared(R3.camPos)>30);
-    const driftSlide=(!!kt.drift||!!kt.loss)&&spd>0.3,squealPuff=!kt.air&&(kt.squeal||0)>0.45&&spd>0.4,brakeSlide=kt.brakeOn&&((kt.slip>0.16&&spd>0.55)||(kt.lockT>0&&spd>0.5)),skid=!offroad&&!kt.air&&(driftSlide||brakeSlide||squealPuff);if(!skid)kt.skidD=0;
+    const driftSlide=(!!kt.drift||!!kt.loss)&&spd>0.24,squealPuff=!kt.air&&(kt.squeal||0)>0.45&&spd>0.4,brakeSlide=kt.brakeOn&&((kt.slip>0.16&&spd>0.55)||(kt.lockT>0&&spd>0.5)),skid=!offroad&&!kt.air&&(driftSlide||brakeSlide||squealPuff);if(!skid||!near)kt.skidD=0;
     if(near&&(skid||(offroad&&spd>0.2))){kt.g.updateMatrixWorld(true);
       [-1,1].forEach(sd=>{V.set(sd*(kt.tyreX||kt.S.w/2-0.04),0.1,kt.xr);kt.g.localToWorld(V);
-        if(skid){const hero=kt.player&&!!kt.glb;kt.smk=(kt.smk||0)+dt*(kt.player?(driftSlide?(hero?34:9):(hero?20:6)):4);while(kt.smk>=1){kt.smk-=1;const big=kt.player&&driftSlide?(hero?4.4:1.35):(hero?3.4:1),lf=hero?(driftSlide?3.1:2.2):big;   // the model car's smoke is a big billowing white cloud that hangs behind it
-          const sp=hero?2.2:0.9,cv=hero?kt.speed*(driftSlide?0.6+Math.random()*0.2:0.3+Math.random()*0.2):-0.8;   // hero puffs leave with part of the car's speed, so the cloud billows right behind it instead of vanishing off-screen
-          const ox=hero&&driftSlide?-kt.drift*(1.2+Math.random()*1.6):0;R3.smoke.emit(V.x+(Math.random()-0.5)*0.3,V.y+0.14,V.z+(Math.random()-0.5)*0.3,(Math.random()-0.5)*sp+tan.x*cv-tan.z*ox,(hero?0.5:0.2)+Math.random()*(hero?0.8:0.3),(Math.random()-0.5)*sp+tan.z*cv+tan.x*ox,(0.5+Math.random()*0.3)*big,(hero?0.55+Math.random()*0.3:0.3+Math.random()*0.18)*lf);}}
+        if(skid){
+          if(!kt.bike||sd<0)gpTyreTrail(kt,V,sd);
+          const hero=kt.player&&!!kt.glb,clock=sd<0?"smokeL":"smokeR";kt[clock]=(kt[clock]||0)+dt*(kt.player?(driftSlide?(hero?30:9):(hero?20:6)):4);while(kt[clock]>=1){kt[clock]-=1;const big=kt.player&&driftSlide?(hero?3.65:1.35):(hero?3:1),lf=hero?(driftSlide?2:1.55):big;   // the model car's smoke is a big billowing white cloud that hangs behind it
+          const sp=hero?2.2:0.9,cv=hero?kt.speed*(driftSlide?0.68+Math.random()*0.16:0.52+Math.random()*0.16):-0.8;   // hero puffs leave with part of the car's speed, so the cloud billows right behind it instead of vanishing off-screen
+          const ox=hero?(-sd*1.65-kt.drift*(0.7+Math.random())):0;R3.smoke.emit(V.x+(Math.random()-0.5)*0.3,V.y+0.14,V.z+(Math.random()-0.5)*0.3,(Math.random()-0.5)*sp+tan.x*cv-tan.z*ox,(hero?0.38:0.2)+Math.random()*(hero?0.58:0.3),(Math.random()-0.5)*sp+tan.z*cv+tan.x*ox,(0.5+Math.random()*0.3)*big,(hero?0.55+Math.random()*0.3:0.3+Math.random()*0.18)*lf);}}
         else if(!GP_DUST[R3.C.theme]&&Math.random()<0.6)R3.dust.emit(V.x,V.y+0.2,V.z,-tan.x*3+(Math.random()-0.5)*2,0.8+Math.random()*1.2,-tan.z*3+(Math.random()-0.5)*2,0.6,0.5,0.35,0.9);});}
-    if(skid&&near){kt.skidD+=kt.speed*dt;if(kt.skidD>0.9){const dl=Math.min(6,kt.skidD);kt.skidD=0;const D=R3.dummy;const fw=Math.atan2(tan.x,tan.z)-(kt.player?kt.headA+(kt.lossA||0):(kt.drift?kt.drift*0.42:0));   // each mark spans the distance since the last one, so the trail is continuous at any frame rate
-      [-1,1].forEach(sd=>{V.set(sd*(kt.tyreX||kt.S.w/2-0.04),0,kt.xr);kt.g.localToWorld(V);D.position.set(V.x-tan.x*dl*0.5,kt.pos.y+0.028,V.z-tan.z*dl*0.5);D.rotation.set(0,fw,0);D.scale.set(1,1,dl+0.1);D.updateMatrix();const si=R3.skN;R3.skids.setMatrixAt(si,D.matrix);R3.skidLife[si]=4;R3.skidFade.setX(si,1);R3.skN=(si+1)%700;});R3.skids.instanceMatrix.needsUpdate=true;R3.skidFade.needsUpdate=true;}}
+    if(skid&&near)kt.skidD=1;
     // Coast Road: brown dust from both rear wheels on the dirt, a big spray through the ford
     if(R3.tw&&near&&!waiting&&!kt.jet&&spd>0.12){const onDirt=!GP_DUST[R3.C.theme]&&R3.tw.zoneAt(i,"dirt"),inFord=R3.tw.zoneAt(i,"ford");if(onDirt||inFord){kt.g.updateMatrixWorld(true);
       [-1,1].forEach(sd=>{V.set(sd*(kt.tyreX||kt.S.w/2-0.04),0.15,kt.xr);kt.g.localToWorld(V);
@@ -3637,7 +4087,20 @@ function gpUpdate(dt,waiting){
     // a little dust off the outside wheel when the player runs right on the road edge / kerb
     if(kt.player&&!offroad&&!kt.jet&&Math.abs(kt.x)>0.97&&spd>0.3&&(GP_DUST[R3.C.theme]?gpDustTick(kt,dt,6):Math.random()<0.45)){const sd=-Math.sign(kt.x);kt.g.updateMatrixWorld(true);V.set(sd*(kt.tyreX||kt.S.w/2-0.04),0.1,kt.xr);kt.g.localToWorld(V);R3.dust.emit(V.x,V.y+0.15,V.z,-tan.x*2+(Math.random()-0.5)*1.5,0.5+Math.random()*0.8,-tan.z*2+(Math.random()-0.5)*1.5,0.62,0.55,0.42,0.6);}
   });
-  karts.forEach(k=>{if(k.player||!k.lod)return;const d2=k.pos.distanceToSquared(R3.camPos),far=k.lodFar?d2>3025:d2>4225;if(far!==k.lodFar){k.lodFar=far;k.lod.forEach(o=>{o.visible=!far;});k.casters.forEach(o=>{o.castShadow=!far;});if(k.glb)k.glb.blurs.forEach(b=>{if(far)b.visible=false;});}});   // rivals 65 m+ away: no small parts, no shadow
+  for(const k of karts){
+    if(k.player||!k.lod)continue;
+    const d2=k.pos.distanceToSquared(R3.camPos),mid=d2>(k.lodMid?18*18:22*22),far=d2>(k.lodFar?50*50:60*60);
+    if(mid!==k.lodMid){
+      k.lodMid=mid;
+      for(const o of k.fine)o.visible=!mid;
+      if(mid)for(const b of k.glb.blurs)b.visible=false;
+    }
+    if(far!==k.lodFar){
+      k.lodFar=far;
+      for(const o of k.lod)o.visible=!far;
+      if(!R3.bake)for(const o of k.casters)o.castShadow=!far;
+    }
+  }
   gpTrafficUpdate(dt,waiting);
   // car-to-car contact: resolved after everyone has moved, then the cars are re-placed on the road so what you see has no overlap
   if(gpContacts(dt,waiting))gpPlaceAll();
@@ -3656,6 +4119,7 @@ function gpUpdate(dt,waiting){
   if(R3.megaTex)R3.megaTex.offset.y=(R3.megaTex.offset.y-dt*1.4)%1;
   if(R3.waterTex){R3.waterTex.offset.x+=dt*0.006;R3.waterTex.offset.y+=dt*0.003;}
   {let dirty=false;for(let i=0;i<R3.skidLife.length;i++){const life=R3.skidLife[i];if(life<=0)continue;const next=Math.max(0,life-dt);R3.skidLife[i]=next;R3.skidFade.setX(i,Math.min(1,next/1.2));dirty=true;}if(dirty)R3.skidFade.needsUpdate=true;}
+  R3.smoke.mat.uniforms.carPos.value.copy(me.g.position);
   R3.smoke.update(dt,R3.camPos,R3.vpW||1280,R3.vpH||720);R3.dust.update(dt,-0.4);R3.sparks.update(dt,9);
   // standings + HUD
   const all=R3.online?karts.filter(q=>!q.netGone).sort((a,b)=>(b.lap+b.t-(b.started?0:1))-(a.lap+a.t-(a.started?0:1))):karts.slice().sort((a,b)=>(b.lap+b.t)-(a.lap+a.t));R3.board=all;R3.place=all.indexOf(me)+1;
@@ -3684,16 +4148,24 @@ function gpSpeedFx(spd,drift){const cv=R3.fx;if(!cv)return;const x=cv.getContext
     const cx=W/2,cy=H*0.56,R=Math.hypot(W,H)/2,tr=R3.me.travel;x.lineCap="round";
     for(let i=0;i<20;i++){const side=i%2?1:-1,j=i>>1,ang=(side<0?Math.PI:0)+side*(-0.5+((j*0.173)%1)*0.95)*(side<0?-1:1)*0.9+(side<0?0.05:-0.05),ph=((tr*0.09+j*0.131+(i%2)*0.37)%1+1)%1,r0=R*(0.34+0.2*ph*ph+0.06*((j*5)%3)),r1=r0+R*(0.16+0.3*dg)*(0.4+ph),c=Math.cos(ang),sn=Math.sin(ang);
       x.strokeStyle="rgba(190,245,255,"+(Math.min(0.85,(0.25+0.6*dg)*(1-ph*0.7))).toFixed(2)+")";x.lineWidth=(1+2.2*dg)*(1-ph*0.5);x.beginPath();x.moveTo(cx+c*r0,cy+sn*r0*0.85);x.lineTo(cx+c*r1,cy+sn*r1*0.85);x.stroke();}}
-  const a=Math.max(0,Math.min(1,(spd-0.6)/0.3));if(a<=0.02)return;
-  // wind streaks only near top speed: 22 fixed directions across the upper half and both sides (nothing below the horizon in the middle), each growing and fading with distance travelled
-  // (no per-frame randomness, so nothing flickers), starting well outside the car and clear of the pedals and the dial
-  const cx=W/2,cy=H*0.5,R=Math.hypot(W,H)/2,tr=R3.me.travel;x.lineCap="round";
-  for(let i=0;i<22;i++){const ang=Math.PI-0.42+i*(Math.PI+0.84)/21,ph=((tr*0.05+i*0.37)%1+1)%1,r0=R*(0.66+0.08*((i*7)%5)/5),r1=r0+R*(0.08+0.2*ph)*a,c=Math.cos(ang),sn=Math.sin(ang);
-    x.strokeStyle=GP_STREAK[Math.min(24,Math.round((0.05+0.3*a)*(1-ph)*80))];x.lineWidth=0.8+1.4*(1-ph);x.beginPath();x.moveTo(cx+c*r0,cy+sn*r0*0.92);x.lineTo(cx+c*r1,cy+sn*r1*0.92);x.stroke();}}
+  // Anchor to the side edges in either orientation. Travel drives the fade, even at low fps.
+  const a=Math.max(0,Math.min(1,(spd-0.48)/0.48));if(a<=0.02)return;
+  const tr=R3.me.travel;x.lineCap="round";
+  for(let i=0;i<16;i++){
+    const side=i%2?1:-1,ph=(tr*0.042+i*0.37)%1,y=((i>>1)-3.5)*0.105;
+    const start=0.34+0.13*ph,end=start+(0.045+0.095*ph)*a;
+    x.strokeStyle=GP_STREAK[Math.round(17*a*Math.sin(ph*Math.PI))];x.lineWidth=0.6+0.75*ph;
+    x.beginPath();x.moveTo(W*(0.5+side*start),H*(0.44+2*y*start));
+    x.lineTo(W*(0.5+side*end),H*(0.44+2*y*end));x.stroke();
+  }
+}
 function gpRender(dt){if(R3&&R3.cenvWant){R3.cenvWant=0;const R=R3,sm=R.skyMat;R.cenv=gpCarEnv(R.T,R.renderer,R.fzSky,R.C,R.L0,R.sunDir,R.band,sm&&sm.uniforms&&sm.uniforms.top?sm.uniforms.top.value:null);gpCarEnvApply();}   /* car reflection map: built on the first drawn frame (built during race set-up, PMREM came out black) */
 
-  const me=R3.me,T=R3.T;const tan=R3.curve.getTangentAt(me.t).normalize();const flat=R3.tmpV2.set(tan.x,0,tan.z).normalize();
-  const spd=me.speed/me.max,tall=R3.camera.aspect<1,rig=gpChaseRig(tall,me.racer.car);
+  const me=R3.me,T=R3.T;
+  const rigCache=R3.rigCache||(R3.rigCache={wide:gpChaseRig(false,me.racer.car),tall:gpChaseRig(true,me.racer.car),
+    tangent:new T.Vector3(),focus:new T.Vector3(),target:new T.Vector3(),look:new T.Vector3(),aim:new T.Vector3(),behind:new T.Vector3()});
+  const tan=R3.curve.getTangentAt(me.t,rigCache.tangent).normalize();const flat=R3.tmpV2.set(tan.x,0,tan.z).normalize();
+  const spd=me.speed/me.max,tall=R3.camera.aspect<1,rig=tall?rigCache.tall:rigCache.wide;
   let target,look;
   if(R3.countdown>0.5){const a=Math.max(0,(R3.countdown-0.5)/3.3);   // grid view: a little higher and further back than the chase camera, easing down as the lights count, so the rows ahead stay in frame
     target=me.pos.clone().addScaledVector(flat,-(rig.back+a*3.2)).add(new T.Vector3(0,rig.up+a*1.6,0));look=me.pos.clone().addScaledVector(flat,rig.ahead+a*12).add(new T.Vector3(0,rig.ly,0));R3.camPos.copy(target);R3.camYaw=null;}
@@ -3702,17 +4174,23 @@ function gpRender(dt){if(R3&&R3.cenvWant){R3.cenvWant=0;const R=R3,sm=R.skyMat;R
     // then settles back behind it. The lag is soft-limited, and the aim point sits between the road ahead and the car so the car stays low and central.
     const roadYaw=Math.atan2(flat.x,flat.z),jt=me.jet,tgtYaw=roadYaw-(me.headA||0)*(jt?0.72:0.35);R3.jetK=(R3.jetK||0)+((jt&&jt.ph!=="hop"&&jt.ph!=="land"?1:0)-(R3.jetK||0))*Math.min(1,dt*(jt?2.4:1.4));const jk=R3.jetK;
     if(R3.camYaw==null){R3.camYaw=roadYaw;R3.camYawV=0;R3.camYawS=null;R3.camX=me.x;R3.camBack=0;}
-    if(jt){R3.camYaw+=gpWrapAng(tgtYaw-R3.camYaw)*Math.min(1,dt*3.2);R3.camYawV=0;}else{const w=7,c1=gpWrapAng(R3.camYaw-tgtYaw),c2=R3.camYawV+w*c1,E=Math.exp(-w*dt);R3.camYaw=tgtYaw+(c1+c2*dt)*E;R3.camYawV=(c2-w*(c1+c2*dt))*E;}
+    if(jt){R3.camYaw+=gpWrapAng(tgtYaw-R3.camYaw)*Math.min(1,dt*3.2);R3.camYawV=0;}else{// Trail the initial turn, then tighten the spring as the heading gap grows.
+      const gap=Math.abs(gpWrapAng(R3.camYaw-tgtYaw));
+      const w=(me.drift?3.8:4.2)+1.8*Math.min(1,gap/0.42),c1=gpWrapAng(R3.camYaw-tgtYaw),c2=R3.camYawV+w*c1,E=Math.exp(-w*dt);R3.camYaw=tgtYaw+(c1+c2*dt)*E;R3.camYawV=(c2-w*(c1+c2*dt))*E;}
     R3.camYaw=gpWrapAng(R3.camYaw);{const M=0.38,L=gpWrapAng(R3.camYaw-tgtYaw),w=gpWrapAng(tgtYaw+M*Math.tanh(L/M));if(R3.camYawS==null||jt)R3.camYawS=w;else{const d=gpWrapAng(w-R3.camYawS),m=1.8*dt;R3.camYawS=gpWrapAng(R3.camYawS+Math.max(-m,Math.min(m,d)));}}   // the lens turns at a capped rate, so a knock against a wall cannot snap the view
-    R3.camX+=(me.x-R3.camX)*Math.min(1,dt*4);R3.camBack+=(Math.max(0,spd)*1.15-R3.camBack)*Math.min(1,dt*1.5);
-    const nor=R3.tmpV3.set(-flat.z,0,flat.x),foc=me.pos.clone().addScaledVector(nor,(R3.camX-me.x)*(R3.W-1.2)*0.45);
+    R3.camX+=(me.x-R3.camX)*(1-Math.exp(-dt*3.8));
+    const pull=tall||me.bike?1.15:0.22;
+    R3.camBack+=(Math.max(0,spd)*pull-R3.camBack)*(1-Math.exp(-dt*2.4));
+    const nor=R3.tmpV3.set(-flat.z,0,flat.x),foc=rigCache.focus.copy(me.pos).addScaledVector(nor,Math.max(-0.85,Math.min(0.85,(R3.camX-me.x)*(R3.W-1.2)*0.54)));
     {const hN=(R3.C.dnl&&me.air&&!me.jet&&me.ry!=null)?Math.max(0,me.y-me.ry):0,w=Math.min(1,Math.max(0,(hN-1.2)/6));R3.airH=(R3.airH||0)+(w-(R3.airH||0))*Math.min(1,dt*(w>(R3.airH||0)?3.2:2.2));R3.airHm=hN;}   // high over the sand off a dune: the lens lifts and drops back so the gap under the car and its shadow on the sand stay in the picture
     const vw0=R3.countdown<=0.5?R3.camMode:"chase",far=vw0==="far",cc=me.racer.car.cam||{},dir=R3.tmpV4.set(Math.sin(R3.camYawS),0,Math.cos(R3.camYawS));R3.airK=(R3.airK||0)+(((me.air&&me.airT>0.1)?1:0)-(R3.airK||0))*Math.min(1,dt*(me.air?2.6:3.5));const back=rig.back+R3.camBack+(cc.back||0)+(far?(tall?5:4.5):0)+(R3.bk||0)*1.1+R3.airK*2.2+jk*(tall?2.4:3.2)+(R3.airH||0)*(tall?2.0:2.8);
-    target=foc.clone().addScaledVector(dir,-back).add(new T.Vector3(0,rig.up+R3.camBack*0.3+(cc.up||0)+(far?2.2:0)-(R3.bk||0)*0.25+R3.airK*0.9+jk*1.3+(R3.airH||0)*2.3,0));
+    target=rigCache.target.copy(foc).addScaledVector(dir,-back);
+    target.y+=rig.up+R3.camBack*0.3+(cc.up||0)+(far?2.2:0)-(R3.bk||0)*0.25+R3.airK*0.9+jk*1.3+(R3.airH||0)*2.3;
     target.y=Math.max(target.y,me.pos.y+rig.fl+(cc.up||0));
-    {let gy=R3.groundAt?Math.max(R3.groundAt(target.x,target.z),R3.curve.getPointAt(((me.t-back/R3.len)%1+1)%1).y):-1e9,want=Math.max(target.y,gy+1.4)+((R3.dp&&me.air)?1.6:0);if(R3.dp){const WL=R3.dp.y;if(me.y<WL-0.15)want=Math.min(want,WL-0.5);else if(me.y>WL+0.15)want=Math.max(want,WL+0.7);}   // the lens stays on the car's side of the water: no looking at a ghost through the surface   // a lagging height: the car visibly rises off a crest, and the camera never dips into the hill behind
+    {let gy=R3.groundAt?Math.max(R3.groundAt(target.x,target.z),R3.curve.getPointAt(((me.t-back/R3.len)%1+1)%1,rigCache.behind).y):-1e9,want=Math.max(target.y,gy+1.4)+((R3.dp&&me.air)?1.6:0);if(R3.dp){const WL=R3.dp.y;if(me.y<WL-0.15)want=Math.min(want,WL-0.5);else if(me.y>WL+0.15)want=Math.max(want,WL+0.7);}   // the lens stays on the car's side of the water: no looking at a ghost through the surface   // a lagging height: the car visibly rises off a crest, and the camera never dips into the hill behind
       if(R3.camYs==null)R3.camYs=want;R3.camYs+=(want-R3.camYs)*Math.min(1,dt*(me.jet?6:(me.air?(R3.dp?9:4.5):8)));target.y=Math.max(R3.camYs,gy+1.2);}
-    look=foc.clone().addScaledVector(jt?dir:new T.Vector3(tan.x*0.42+dir.x*0.58,tan.y,tan.z*0.42+dir.z*0.58),rig.ahead+jk*8).add(new T.Vector3(0,rig.ly+(cc.up||0)*0.45-(jt&&jt.pitch?jt.pitch*5:0)*jk-(R3.airH||0)*Math.min(7,(R3.airHm||0)*0.55),0));
+    look=rigCache.look.copy(foc).addScaledVector(jt?dir:rigCache.aim.set(tan.x*0.42+dir.x*0.58,tan.y,tan.z*0.42+dir.z*0.58),rig.ahead+jk*8);
+    look.y+=rig.ly+(cc.up||0)*0.45-(jt&&jt.pitch?jt.pitch*5:0)*jk-(R3.airH||0)*Math.min(7,(R3.airHm||0)*0.55);
     R3.camPos.copy(target);const cm=window.__gp.cam;cm.lagDeg=gpWrapAng(R3.camYawS-roadYaw)*57.3;cm.back=back;}
   const vw=R3.countdown<=0.5?R3.camMode:"chase",cmode=vw==="far"?"chase":vw;if(cmode!=="chase"){me.g.updateMatrixWorld(true);   // bumper: low on the nose; hood: above the bonnet (car visible); cockpit: driver's eye. All ride the car's heading (not its body roll)
     const GD=GP_GLB[me.racer.car.id]||{},E=GD.eye||[0,1.04,-0.35],nz=GD.nose||(me.S.len/2),rY=GD.roofY||1.1;
@@ -3725,13 +4203,13 @@ function gpRender(dt){if(R3&&R3.cenvWant){R3.cenvWant=0;const R=R3,sm=R.skyMat;R
     if(dc.car){me.g.updateMatrixWorld(true);R3.camPos.copy(me.g.localToWorld(R3.tmpV3.set(dc.side||0,dc.h||1.2,-(dc.back||5))));look=me.g.localToWorld(new T.Vector3(0,dc.look||0.5,dc.ahead||0));}
     else{const rx=R3.tmpV3.set(flat.z,0,-flat.x);R3.camPos.copy(me.pos).addScaledVector(rx,dc.side||0).addScaledVector(flat,-(dc.back||5));R3.camPos.y+=dc.h||1.2;look=me.pos.clone().addScaledVector(flat,dc.ahead||0);look.y+=dc.look||0.5;}}
   R3.camera.position.copy(R3.camPos);
-  if(R3.shake>0){R3.shake=Math.max(0,R3.shake-dt*1.7);const a=R3.shake*R3.shake*0.6,tt=performance.now()/1000;R3.camera.position.y+=Math.sin(tt*57)*a;R3.camera.position.x+=Math.sin(tt*43+1.3)*a*0.6;R3.camera.position.z+=Math.cos(tt*39)*a*0.6;}   // short landing shake only
-  if(R3.fz&&R3.countdown<=0&&!window.__gpCam){const k=Math.max(0,spd-0.84)*0.05+(R3.bk||0)*0.03+((Math.abs(me.x)>1.04&&!me.air&&!me.jet)?0.028*Math.min(1,spd*2):0);if(k>0.0005){const tt=(R3.simT!=null?R3.simT:performance.now()/1000);R3.camera.position.y+=Math.sin(tt*61)*k*0.5;R3.camera.position.x+=Math.sin(tt*47+2.1)*k*0.35;}}   // the road buzzing through the camera at top speed, on BOOST and on the rough verge - centimetres, never a wobble
+  if(R3.shake>0){R3.shake=Math.max(0,R3.shake-dt*1.7);const a=cmode==="chase"?0:R3.shake*R3.shake*0.6,tt=performance.now()/1000;R3.camera.position.y+=Math.sin(tt*57)*a;R3.camera.position.x+=Math.sin(tt*43+1.3)*a*0.6;R3.camera.position.z+=Math.cos(tt*39)*a*0.6;}   // short landing shake only
+  if(cmode!=="chase"&&R3.fz&&R3.countdown<=0&&!window.__gpCam){const k=Math.max(0,spd-0.84)*0.05+(R3.bk||0)*0.03+((Math.abs(me.x)>1.04&&!me.air&&!me.jet)?0.028*Math.min(1,spd*2):0);if(k>0.0005){const tt=(R3.simT!=null?R3.simT:performance.now()/1000);R3.camera.position.y+=Math.sin(tt*61)*k*0.5;R3.camera.position.x+=Math.sin(tt*47+2.1)*k*0.35;}}   // the road buzzing through the camera at top speed, on BOOST and on the rough verge - centimetres, never a wobble
   R3.karts.forEach(k=>{if(k.player)return;const fwd=(k.pos.x-R3.camPos.x)*flat.x+(k.pos.z-R3.camPos.z)*flat.z;const vis=fwd>2.4&&!k.netGone;if(k.g.visible!==vis)k.g.visible=vis;});   // a solid car until it passes the camera (an opacity fade made rivals see-through)
   R3.camera.lookAt(look);
   if(R3.jetK>0.01&&me.jet&&me.jet.roll)R3.camera.rotateZ(-me.jet.roll*0.22*R3.jetK);   // the chase plane leans with him
   if(cmode!=="chase"&&me.trick&&me.trick.k==="roll"&&!window.__gpCam)R3.camera.rotateZ(gpTrickAngle(me).a);   // from inside the car a barrel roll turns the whole world
-  R3.fovK=(R3.fovK||0)+(Math.max(0,Math.min(1,(spd-0.45)/0.55))-(R3.fovK||0))*Math.min(1,dt*1.6);R3.bk=(R3.bk||0)+((me.boostT>0?1:0)-(R3.bk||0))*Math.min(1,dt*(me.boostT>0?7:2.2));const fovT=(tall?(cmode==="chase"?(me.bike?GP_BIKE_CAM.tall.fov:76):78):(cmode==="chase"?58:66))+R3.fovK*(tall?6:(cmode==="chase"?8:7))+R3.bk*(tall?7:11)+(R3.jetK||0)*(tall?3:5);R3.fov=fovT;if(Math.abs(R3.camera.fov-fovT)>0.01){R3.camera.fov=fovT;R3.camera.updateProjectionMatrix();}   // eases wider with speed (no jumps)
+  R3.fovK=(R3.fovK||0)+(Math.max(0,Math.min(1,(spd-0.23)/0.67))-(R3.fovK||0))*(1-Math.exp(-dt*4.2));R3.bk=(R3.bk||0)+((me.boostT>0?1:0)-(R3.bk||0))*Math.min(1,dt*(me.boostT>0?7:2.2));const fovT=(tall?(cmode==="chase"?(me.bike?GP_BIKE_CAM.tall.fov:76):78):(cmode==="chase"?(me.bike?58:53):66))+R3.fovK*(tall?8:(cmode==="chase"?11:7))+R3.bk*(tall?7:9)+(R3.jetK||0)*(tall?3:5);R3.fov=fovT;if(Math.abs(R3.camera.fov-fovT)>0.01){R3.camera.fov=fovT;R3.camera.updateProjectionMatrix();}   // eases wider with speed (no jumps)
   R3.sky.position.copy(R3.camera.position);if(R3.band)R3.band.position.set(R3.camera.position.x,R3.band.userData.y,R3.camera.position.z);R3.glare.position.copy(R3.camera.position).addScaledVector(R3.sunDir,1500);
   if(gpBakeFrame(me)){}else{R3.sun.position.copy(me.pos).add(R3.sunOff);R3.sun.target.position.copy(me.pos);if(me.jet){const dh=me.pos.y-me.ry;R3.sun.position.y-=dh;R3.sun.target.position.y-=dh;}R3.sun.target.updateMatrixWorld();}
   if(R3.dp)gpDeepRender(dt);
@@ -4219,10 +4697,12 @@ function gpCarEnv(T,renderer,fzSky,C,L,sunDir,band,skyTop){try{
      "void main(){vec3 d=normalize(vD);float ph=atan(d.x,-d.z),el=asin(clamp(d.y,-1.0,1.0));vec2 vUv=vec2(ph/6.2831853+0.5,el/3.14159265+0.5);vec3 c;"+
      "if(d.y>=0.0){if(hasSky>0.5)c=texture2D(sky,vUv).rgb;else{c=mix(hor,mid,smoothstep(0.0,0.2,d.y));c=mix(c,top,pow(smoothstep(0.2,1.0,d.y),0.75));}"+
      "if(hasBand>0.5){float v=(tan(min(el,1.45))*bR-bY0)/bH,u=atan(d.x,d.z)/6.2831853;u=u<0.0?u+1.0:u;vec4 t=texture2D(bTex,(bMat*vec3(u,clamp(v,0.002,0.998),1.0)).xy);c=mix(mix(bTop,top,smoothstep(0.3,1.2,el)),t.rgb*bTint,t.a*(1.0-smoothstep(0.97,1.0,v)));}"+
-     "c+=hor*0.35*exp(-el*28.0);}"+
+     "c+=hor*0.42*exp(-el*28.0);}"+
      "else{float e=-d.y;c=mix(gnd,asp,smoothstep(0.02,0.35,e));c*=0.85+0.15*fzF(vec2(ph*6.0,e*20.0));}"+
      "float n=fzF(vec2(ph*9.0,1.7))*0.6+fzF(vec2(ph*23.0,4.1))*0.4,bt=0.035+0.07*n,band=smoothstep(-0.035,-0.012,el)*(1.0-smoothstep(bt-0.02,bt,el));"+
-     "c=mix(c,mix(gnd*0.3,vec3(0.05,0.055,0.06),0.5),band*0.55);c*=1.0+0.6*smoothstep(0.978,1.0,max(dot(d,sunDir),0.0));c*=1.0-night*0.55;gl_FragColor=linearToOutputTexel(vec4(pow(max(c,vec3(0.0)),vec3(2.2)),1.0));}"});
+     "c=mix(c,mix(gnd*0.18,vec3(0.04,0.05,0.08),0.7),band*0.9);"+
+     "float key=max(dot(d,sunDir),0.0);c+=vec3(1.0,0.78,0.52)*(0.50*pow(key,54.0)+1.15*pow(key,410.0));"+
+     "c+=vec3(0.52,0.48,0.43)*smoothstep(0.0,0.033,el-bt)*(1.0-smoothstep(0.038,0.105,el-bt));c*=1.0-night*0.38;gl_FragColor=linearToOutputTexel(vec4(pow(max(c,vec3(0.0)),vec3(2.2)),1.0));}"});
   if(band&&band.material&&band.material.map){const U=m.uniforms,P=band.geometry.parameters,mp=band.material.map;mp.updateMatrix();U.bTex.value=mp;U.hasBand.value=1;U.bH.value=P.height;U.bR.value=P.radiusTop;U.bY0.value=band.position.y-P.height/2;U.bTint.value.copy(band.material.color);U.bMat.value.copy(mp.matrix);}
   /* rendered as a direction-shaded sphere through PMREM fromScene: in r128 fromEquirectangular only worked for the first call on a page (the race's own sky env map uses it) */
   const sc=new T.Scene(),sp=new T.Mesh(new T.SphereGeometry(40,48,24),m);sp.frustumCulled=false;sc.add(sp);
@@ -4234,6 +4714,68 @@ function gpCarEnvApply(){const R=R3;if(!R||!gpReal())return;const night=!!(R.L0&
   R.karts.forEach(k=>{if(k&&k.g)k.g.traverse(o=>{if(o.isMesh){gpCarEnvMat(o.material,tex);n++;}});});
   R.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.userData&&o.material.userData.cenv===2)gpCarEnvMat(o.material,tex);});
   if(window.__gp)window.__gp.cenv=n;}catch(e){}}
+// A billboard turns to face the camera so it cannot be a stable shadow caster. At build time
+// project the actual tree cutouts along the sun onto a narrow strip in road coordinates.
+// Sampling this alpha mask in the asphalt shader also works with dynamic shadows off.
+function gpTreeShade(layers,atlas,trees,sun,samples,nearest,len,W,sandy,deep){
+  const tex=gpCanvasTex(64,4096,(x,w,h)=>{
+    const across=w/(2*W),along=h/len,m=samples.length-1;
+    // Soft, overlapping silhouettes for hills and tree groups outside the billboard atlas.
+    // Shear each group along the local projected sunlight. Leave gaps between groups.
+    for(let d=19,j=0;d<len-20;d+=58+29*Math.sin(++j*2.31)){
+      const {nor,tan,pos}=samples[Math.round(d*m/len)];
+      if(deep&&pos.y<deep.y)continue;
+      const cross=sun.dot(nor),slope=sun.dot(tan)*Math.sign(cross)/Math.max(0.55,Math.abs(cross));
+      const radius=(sandy?16:7)+3*Math.cos(j*3.7);
+      x.setTransform(across,along*slope,0,along,w/2,d*along);
+      for(let k=-3;k<=3;k++){
+        const u=k*W*0.42,v=Math.sin(k*2.4+j)*radius*0.28;
+        const g=x.createRadialGradient(u,v,0,u,v,radius);
+        g.addColorStop(0,sandy?"rgba(0,0,0,.24)":"rgba(0,0,0,.76)");
+        g.addColorStop(0.55,sandy?"rgba(0,0,0,.15)":"rgba(0,0,0,.54)");
+        g.addColorStop(1,"rgba(0,0,0,0)");
+        x.fillStyle=g;x.fillRect(u-radius,v-radius,2*radius,2*radius);
+      }
+    }
+    for(const b of trees){
+      const cell=GP_WORLD.trees.cells[b[0]],height=cell.m*b[4],width=height*cell.w/cell.h;
+      const dx=-sun.x*height/sun.y,dz=-sun.z*height/sun.y;
+      const cx=b[1]+dx*0.62,cz=b[3]+dz*0.62,[i,dist]=nearest(cx,cz);
+      if(dist>W+width+0.52*Math.hypot(dx,dz))continue;
+      const {pos,nor,tan}=samples[i],rx=b[1]-pos.x,rz=b[3]-pos.z;
+      const u=w/2+across*(rx*nor.x+rz*nor.z),v=h*i/m+along*(rx*tan.x+rz*tan.z);
+      const sx=sun.z*width,sz=-sun.x*width;
+      x.setTransform(across*(nor.x*sx+nor.z*sz),along*(tan.x*sx+tan.z*sz),
+        -across*(nor.x*dx+nor.z*dz),-along*(tan.x*dx+tan.z*dz),u,v);
+      x.drawImage(atlas.image,cell.x,cell.y,cell.w,cell.h,-0.5,-1,1,1);
+    }
+  });
+  tex.flipY=false;tex.anisotropy=1;
+  tex.wrapT=THREE.RepeatWrapping;
+  layers[0][0].material.addEventListener("dispose",()=>tex.dispose());
+  for(const [mesh,start] of layers){
+    const mat=mesh.material,base=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+    const coords=new Float32Array(mesh.geometry.attributes.uv.count*2);
+    for(let i=0;i<coords.length;i+=4){
+      coords[i+2]=1;
+      coords[i+1]=coords[i+3]=(start+i/4)/(samples.length-1);
+    }
+    mesh.geometry.setAttribute("lapUv",new THREE.BufferAttribute(coords,2));
+    mat.onBeforeCompile=function(sh,renderer){
+      base.call(this,sh,renderer);
+      sh.uniforms.treeMap={value:tex};
+      sh.vertexShader="attribute vec2 lapUv;varying vec2 shadeUv;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nshadeUv=lapUv;");
+      sh.fragmentShader="uniform sampler2D treeMap;varying vec2 shadeUv;\n"+sh.fragmentShader.replace("#include <tonemapping_fragment>",`
+        float crown=texture2D(treeMap,shadeUv).a;
+        gl_FragColor.rgb*=mix(vec3(1.0),vec3(0.32,0.46,0.69),crown);
+        #include <tonemapping_fragment>`);
+    };
+    mat.customProgramCacheKey=()=>key+"LapShade";
+  }
+  const cv=document.createElement("canvas");cv.width=16;cv.height=1024;
+  const ctx=cv.getContext("2d");ctx.drawImage(tex.image,0,0,16,1024);
+  return ctx.getImageData(0,0,16,1024).data;
+}
 /* asphalt: tone it down, let it take the sky at grazing angles (the "just rained an hour ago" sheen of the reference), keep worn dry patches */
 function gpFzRoad(T,mat,C,L,rnd,pic){
   if(C.theme==="inaka"){const t=gpCanvasTex(512,1024,(x,w,h)=>{x.fillStyle="#34363a";x.fillRect(0,0,w,h);
@@ -4248,17 +4790,36 @@ function gpFzRoad(T,mat,C,L,rnd,pic){
     t.repeat.set(1,pic?1:0.5);mat.map=t;mat.roughness=0.6;mat.metalness=0.0;mat.envMapIntensity=0.3;}
   else{mat.color=new T.Color(0.82,0.82,0.84);mat.roughness=Math.min(mat.roughness,0.62);mat.envMapIntensity=0.5;}
   const sk=new T.Color(L.hor).lerp(new T.Color(L.mid),0.35).lerp(new T.Color(L.glow),0.25);mat.userData.fzSheen={value:sk};mat.userData.fzWet={value:C.theme==="inaka"?0.27:(C.theme==="desert"?0.14:0.3)};
-  mat.onBeforeCompile=sh=>{sh.uniforms.fzSheen=mat.userData.fzSheen;sh.uniforms.fzWet=mat.userData.fzWet;
-    sh.fragmentShader="uniform vec3 fzSheen;uniform float fzWet;\n"+sh.fragmentShader.replace("#include <tonemapping_fragment>",
-      "{float fzc=clamp(dot(normalize(vViewPosition),normal),0.0,1.0);float fzf=pow(1.0-fzc,4.0);float fzp=0.55+0.45*sin(vUv.y*2.3+sin(vUv.x*4.0)*1.3)*sin(vUv.x*3.1+vUv.y*0.7);gl_FragColor.rgb=mix(gl_FragColor.rgb,fzSheen*fzSheen,clamp(fzf*fzWet*(0.75+0.5*fzp),0.0,0.5));}\n#include <tonemapping_fragment>");};
-  mat.customProgramCacheKey=()=>"fzroad";mat.needsUpdate=true;}
+  const gold=gpReal();
+  if(gold){
+    mat.color.setRGB(0.81,0.86,0.97);mat.roughness=0.76;mat.metalness=0.015;mat.envMapIntensity=0.36;
+    mat.userData.fzWet.value*=0.54;mat.userData.sun={value:new T.Vector3(...L.dir).normalize()};
+  }
+  mat.onBeforeCompile=sh=>{
+    const U=mat.userData;
+    sh.uniforms.fzSheen=U.fzSheen;sh.uniforms.fzWet=U.fzWet;
+    if(gold)sh.uniforms.gpSun=U.sun;
+    sh.fragmentShader="uniform vec3 fzSheen,gpSun;uniform float fzWet;\n"+
+      sh.fragmentShader.replace("#include <tonemapping_fragment>",`
+        float facing=clamp(dot(normalize(vViewPosition),normal),0.0,1.0);
+        float fresnel=pow(1.0-facing,4.0);
+        float patchiness=0.55+0.45*sin(vUv.y*2.3+sin(vUv.x*4.0)*1.3)*sin(vUv.x*3.1+vUv.y*0.7);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,fzSheen*fzSheen,clamp(fresnel*fzWet*(0.75+0.5*patchiness),0.0,0.5));
+        ${gold?`
+          vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+          float pool=pow(max(dot(reflected,gpSun),0.0),22.0);
+          gl_FragColor.rgb+=vec3(0.085,0.057,0.037)*pool*(0.4+patchiness);
+        `:""}
+        #include <tonemapping_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>"fzroad"+gold;mat.needsUpdate=true;}
 /* the one full-screen pass */
 function gpFzInit(T,renderer,phone){try{
   const gl2=renderer.capabilities.isWebGL2&&!!T.WebGLMultisampleRenderTarget&&!phone,o={minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat};
   const rt=gl2?new T.WebGLMultisampleRenderTarget(4,4,o):new T.WebGLRenderTarget(4,4,o);rt.texture.encoding=T.sRGBEncoding;if(gl2)rt.samples=4;
-  const C=R3.C,deep=!!C.deep,warm=gpSandy(C)||C.theme==="accra";
-  const mat=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{tCol:{value:rt.texture},res:{value:new T.Vector2(4,4)},uBlur:{value:0},uBoost:{value:0},uT:{value:0},uSat:{value:deep?1.0:(warm?0.94:0.9)},uCon:{value:deep?0.0:0.3},uVig:{value:0.2},uInk:{value:0},uInkC:{value:new T.Color(GP_TOON.ink)},uGrain:{value:0.014},tBloom:{value:null},uBloom:{value:0},
-      uLift:{value:new T.Vector3(0.012,0.018,0.03)},uGain:{value:new T.Vector3(1.03,1.0,0.955)},uC:{value:new T.Vector2(0.5,0.42)},uFg:{value:1},uIn:{value:0.035}},
+  const C=R3.C,deep=!!C.deep,warm=gpSandy(C)||C.theme==="accra",gold=gpReal()&&!deep;
+  const mat=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{tCol:{value:rt.texture},res:{value:new T.Vector2(4,4)},uBlur:{value:0},uBoost:{value:0},uT:{value:0},uSat:{value:deep?1.0:(warm?0.94:0.9)},uCon:{value:deep?0.0:gold?0.16:0.3},uVig:{value:0.2},uInk:{value:0},uInkC:{value:new T.Color(GP_TOON.ink)},uGrain:{value:0.014},tBloom:{value:null},uBloom:{value:0},
+      uLift:{value:gold?new T.Vector3(0.022,0.028,0.054):new T.Vector3(0.012,0.018,0.03)},uGain:{value:gold?new T.Vector3(1.055,1.008,0.95):new T.Vector3(1.03,1.0,0.955)},uC:{value:new T.Vector2(0.5,0.42)},uFg:{value:1},uIn:{value:0.035}},
     vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}",
     fragmentShader:"uniform sampler2D tCol;uniform sampler2D tBloom;uniform float uBloom;uniform vec2 res;uniform float uInk;uniform vec3 uInkC;uniform float uGrain;uniform float uBlur;uniform float uBoost;uniform float uT;uniform float uSat;uniform float uCon;uniform float uVig;uniform vec3 uLift;uniform vec3 uGain;uniform vec2 uC;uniform float uFg;uniform float uIn;varying vec2 vUv;"+
      "float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}"+
@@ -4272,11 +4833,11 @@ function gpFzInit(T,renderer,phone){try{
 }catch(e){R3.fz=null;}}
 function gpFzRender(dt,spd,cmode){const R=R3,F=R.fz,r=R.renderer;
   if(!F||!F.on){r.render(R.scene,R.camera);return;}
-  const me=R.me,bk=R.bk||0,want=R.countdown>0?0:Math.max(0,Math.min(1,(spd-0.62)/0.38))*0.28+bk*0.3+(me.jet?0.12:0);
+  const me=R.me,bk=R.bk||0,want=R.countdown>0?0:Math.max(0,Math.min(1,(spd-0.49)/0.51))*0.18+bk*0.23+(me.jet?0.12:0);
   F.blur+=(want-F.blur)*Math.min(1,dt*4);const U=F.mat.uniforms;U.uBlur.value=window.__gpNoBlur?0:F.blur;U.uBoost.value=bk;U.uT.value=(R.frameN||0)%97;
   if(me.bike&&cmode==="chase"){const v=R.tmpFz||(R.tmpFz=new R.T.Vector3());v.copy(me.pos);v.y+=0.7*GP_BIKE.sc;v.project(R.camera);   // job 1118: the blur's clear centre sits ON the bike (it drifts off-centre in bends) and the road under it streaks less
     U.uC.value.set(Math.max(0.35,Math.min(0.65,(v.x+1)/2)),Math.max(0.25,Math.min(0.5,(v.y+1)/2)));U.uFg.value=0.45;U.uIn.value=0.06;}
-  else{U.uC.value.set(0.5,cmode==="chase"?(R.camera.aspect<1?0.36:0.4):0.5);U.uFg.value=1;U.uIn.value=0.035;}
+  else{U.uC.value.set(0.5,cmode==="chase"?(R.camera.aspect<1?0.36:0.4):0.5);U.uFg.value=0.86;U.uIn.value=cmode==="chase"?0.078:0.035;}
   r.setRenderTarget(F.rt);r.render(R.scene,R.camera);if(R.pfx&&R.pfx.bloom&&U.uBloom.value>0){r.setRenderTarget(R.pfx.bloom.rt);r.render(R.pfx.bloom.sc,F.cam);}r.setRenderTarget(null);r.render(F.scene,F.cam);}
 /* ---------- Japan Countryside: zones village / paddy / forest / sakura (from the route tags) ---------- */
 function gpInakaWorld(X){const {T,scene,C,samples,M,W,ds,nearest,groundAt,dummy,rnd,kap,inStands,runOut,railOff,WD,story}=X;
@@ -4766,7 +5327,7 @@ function gpFxInit(){const R=R3;if(!R||gpStory()||R.C.deep)return;const T=R.T,lv=
     const m=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{tCol:{value:R.fz.rt.texture},px:{value:new T.Vector2(1/256,1/256)},uTh:{value:real?new T.Vector2(0.86,0.98):new T.Vector2(0.78,0.95)}},vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}",
       fragmentShader:"uniform sampler2D tCol;uniform vec2 px;uniform vec2 uTh;varying vec2 vUv;vec3 bp(vec2 u){vec3 c=texture2D(tCol,u).rgb;float l=dot(c,vec3(0.2126,0.7152,0.0722));return c*smoothstep(uTh.x,uTh.y,l);}void main(){vec3 a=bp(vUv)*0.25;a+=(bp(vUv+vec2(px.x,0.0))+bp(vUv-vec2(px.x,0.0))+bp(vUv+vec2(0.0,px.y))+bp(vUv-vec2(0.0,px.y)))*0.125;a+=(bp(vUv+px)+bp(vUv-px)+bp(vUv+vec2(px.x,-px.y))+bp(vUv+vec2(-px.x,px.y)))*0.0625;gl_FragColor=vec4(a,1.0);}"});
     const q=new T.Mesh(new T.PlaneGeometry(2,2),m);q.frustumCulled=false;const sc=new T.Scene();sc.add(q);R.pfx.bloom={rt,m,sc};
-    const U=R.fz.mat.uniforms;U.tBloom.value=rt.texture;R.pfx.bloomK=gpToon()?0.32:(real?0.18:0.22);}
+    const U=R.fz.mat.uniforms;U.tBloom.value=rt.texture;R.pfx.bloomK=gpToon()?0.32:(real?0.115:0.22);}
   gpFxSet(lv,R.pfx.why);gpFxResize();}
 function gpFxResize(){const R=R3;if(!R||!R.pfx||!R.pfx.bloom||!R.fz)return;const r=R.fz.mat.uniforms.res.value,w=Math.max(2,Math.round(r.x/4)),h=Math.max(2,Math.round(r.y/4));R.pfx.bloom.rt.setSize(w,h);R.pfx.bloom.m.uniforms.px.value.set(1.5/w,1.5/h);
   if(R.pfx.motes){R.pfx.motes.material.uniforms.uPx.value=r.y;R.pfx.motes.material.uniforms.uMax.value=Math.max(5,Math.round(r.y*0.016));}}
