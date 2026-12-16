@@ -45,4 +45,5 @@ function renderHome(){clearTimers();document.body.classList.remove("learningworl
    +'<div class="gf-panel"><h1>GRAND FABLE <em>GP</em></h1><p>6 exotic cars · '+(typeof GP_CIRCUITS!=="undefined"?GP_CIRCUITS.length:10)+' tracks · up to 275 mph</p>'
    +'<button class="gf-play" onclick="sfx(\'tick\');renderRace()">▶ PLAY</button>'
    +'<div class="gf-row"><button class="gf-sm" onclick="sfx(\'tick\');renderCircuits()">🏁 Tracks</button><button class="gf-sm" onclick="sfx(\'tick\');renderCircuits(\'opts\')">⚙️ Options</button></div>'
-   +(wins?'<p class="gf-note">🏆 '+wins+' track win'+(wins>1?'s':'')+' · '+(P.xp|0)+' XP</p>':'<p class="gf-note">Your cars, upgrades and best times are saved on this device.</p>')+'</div></div>';}
+   +(wins?'<p class="gf-note">🏆 '+wins+' track win'+(wins>1?'s':'')+' · '+(P.xp|0)+' XP</p>':'<p class="gf-note">Your cars, upgrades and best times are saved on this device.</p>')+'</div></div>';
+  if(typeof gpShowWarm==="function")gpShowWarm();   /* job 1216-1150: fetch the showroom car while the title is up */}
