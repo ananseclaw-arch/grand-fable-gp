@@ -46,4 +46,5 @@ function renderHome(){clearTimers();document.body.classList.remove("learningworl
    +'<button class="gf-play" onclick="sfx(\'tick\');renderRace()">▶ PLAY</button>'
    +'<div class="gf-row"><button class="gf-sm" onclick="sfx(\'tick\');renderCircuits()">🏁 Tracks</button><button class="gf-sm" onclick="sfx(\'tick\');renderCircuits(\'opts\')">⚙️ Options</button></div>'
    +(wins?'<p class="gf-note">🏆 '+wins+' track win'+(wins>1?'s':'')+' · '+(P.xp|0)+' XP</p>':'<p class="gf-note">Your cars, upgrades and best times are saved on this device.</p>')+'</div></div>';
-  if(typeof gpShowWarm==="function")gpShowWarm();   /* job 1216-1150: fetch the showroom car while the title is up */}
+  if(typeof gpShowWarm==="function")gpShowWarm();   /* job 1216-1150: fetch the showroom car while the title is up */
+  if(typeof gpAudioUnlock==="function")gpAudioUnlock();if(typeof GPM!=="undefined")GPM.want("menu");   /* job 1216-1515: title music from the first tap (browsers allow sound only after a tap) */}
