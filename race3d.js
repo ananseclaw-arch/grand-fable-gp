@@ -1088,7 +1088,8 @@ function gpLoadGlb(ids){
   if(!window.THREE)return Promise.resolve({});window._gpGlb=window._gpGlb||{};
   const want=[...new Set(ids||Object.keys(GP_GLB))].filter(id=>GP_GLB[id]&&!window._gpGlb[id]);if(!want.length)return Promise.resolve(window._gpGlb);
   return gpGltfLoader().then(ok=>{if(!ok)return window._gpGlb;const L=gpGltf();
-    return Promise.all(want.map(id=>new Promise(res=>L.load(GP_GLB[id].src,g=>{window._gpGlb[id]=g.scene;res();},undefined,()=>{res();})))).then(()=>window._gpGlb);});}
+    const F=window._gpGlbP=window._gpGlbP||{};
+    return Promise.all(want.map(id=>F[id]||(F[id]=new Promise(res=>L.load(GP_GLB[id].src,g=>{window._gpGlb[id]=g.scene;delete F[id];res();},undefined,()=>{delete F[id];res();}))))).then(()=>window._gpGlb);});}
 /* Realistic look (Eb 2026-11-12: "realistic cars, not cartoons"): every car material number in one place. Cartoon/Storybook keep the old numbers.
    paint finishes: [metalness, roughness, reflection strength]; vc = how much of the Blender-baked vertex light stays on clear-coat paint */
 const GP_REAL={paint:{solid:{m:0,r:0.30,env:1.3},metallic:{m:0.55,r:0.34,env:1.35},pearl:{m:0.15,r:0.25,env:1.25}},ccr:0.03,mul:0.9,vc:0.6,
@@ -3655,7 +3656,8 @@ const GP_RIVK_V115={kawaguchi:[1.054,0.982],hakone:[1.018,0.948],tokyo:[1.06,1.0
 /* job 1118-1540: three numbers per track [Easy, Normal, Hard] (Hard got its own pace); re-measured because a bike now takes a car's grid slot.
    Steered with moto/tools/steer.sh (20 seeded races a cell, rounds r1-r4 + the first final batch, where Easy sloppy won 47% at x0.99 and 95% at x0.97): Easy x0.98, Normal x1.055 (kawaguchi/city 1.5% less, the 7 others 0.5% more), Hard x1.076 of the v115 Normal+Hard number */
 /* job 1216-0927: every row x the new-grid factor F per track (6 showroom cars, 275 mph; was the 1118 numbers): kawaguchi 1.10 hakone 1.0 tokyo 1.07 city 0.965 accra 1.103 coast 1.032 desert 1.018 dakar 1.054 inaka 1.08 deep 1.04 */
-const GP_RIVK={kawaguchi:[1.1362,1.1226,1.1622],hakone:[0.9976,1.0001,1.0199],tokyo:[1.1115,1.1481,1.1651],city:[0.9855,0.9225,0.9560],accra:[1.1274,1.2244,1.2425],coast:[1.0973,1.1139,1.1313],desert:[1.0874,1.2121,1.2309],inaka:[1.1113,1.1668,1.1851],dakar:[1.0970,1.1477,1.1653],deep:[1.0284,1.0476,1.0640]};
+/* job 1216-1150: Easy and Hard re-steered per track (tune2.py, sloppy -> mean place 2.2, good -> 2.3); Normal column untouched */
+const GP_RIVK={kawaguchi:[1.1476,1.1226,1.0983],hakone:[0.9976,1.0001,0.9689],tokyo:[1.1448,1.1481,1.1476],city:[0.9609,0.9225,0.8814],accra:[1.1612,1.2244,1.1555],coast:[1.1302,1.1139,1.1200],desert:[1.0167,1.2121,0.9416],inaka:[1.0724,1.1668,1.0773],dakar:[1.0586,1.1477,1.0732],deep:[0.9667,1.0476,0.9932]};
 function gpRivK(id){return gpRivK0(id)*(GP_A2.roster&&!(GPN&&GPN.race)?(GP_A2.rivK[gpPace()]||1):1);}
 function gpRivK0(id){const p=gpPace();if(!GP_MOTO.pack){const k=GP_RIVK_V115[id];return k?k[p==="gentle"?0:1]:1;}const k=GP_RIVK[id];return k?k[p==="gentle"?0:p==="hard"?2:1]:1;}
 function gpBand(kt,nj){const R=R3,me=R.me,K=gpPK(),g=((kt.lap+kt.t)-(me.lap+me.t))*R.len,d0=K.d0!=null?K.d0:15,d1=K.d1!=null?K.d1:130,u=Math.min(1,Math.max(0,(Math.abs(g)-d0)/(d1-d0))),e=u*u*(3-2*u);
@@ -5549,6 +5551,10 @@ function gpShowTurn(){const cv=$("fzTurn");if(!cv||!window.THREE)return;const T=
       const mir=m.g.clone(true);mir.scale.y=-1;const mc=new Map();mir.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;const one=x=>{if(!x)return x;if(!mc.has(x)){const c=x.clone();if(c.envMapIntensity!=null)c.envMapIntensity*=0.6;if(c.emissiveIntensity!=null)c.emissiveIntensity*=0.6;mc.set(x,c);}return mc.get(x);};o.material=Array.isArray(o.material)?o.material.map(one):one(o.material);});
       grp.add(mir);grp.userData={built:glb?"glb":"drawn",mats:[...mc.values()]};S.cache.set(key,grp);put(grp);}catch(e){}};
   if(GP_GLB[id]&&!(window._gpGlb||{})[id])gpLoadGlb([id]).then(build,build);else build();}
+/* job 1216-1150: warm the showroom while the title / home screen is up - fetch three.js, the model loader and the saved car's model in idle time so PLAY shows the car at once. Idempotent, silent, never throws, skipped on data-saver. */
+function gpShowWarm(){if(window._gpWarmed||!GP_A2.show||typeof loadThree!=="function")return;window._gpWarmed=1;try{const c=navigator.connection;if(c&&c.saveData)return;}catch(e){}
+  const go=()=>{try{const id=gpCar().id;loadThree().then(()=>gpLoadGlb(GP_GLB[id]?[id]:[])).catch(()=>{});GP_SHOW.forEach(x=>{const i=new Image();i.src=gpShowPic(x);});}catch(e){}};
+  (window.requestIdleCallback||(f=>setTimeout(f,600)))(go);}
 function gpShowPreload(){const S=window._gpTurn;if(!S||!S.show)return;const L=GP_SHOW,i=L.indexOf(S.car);if(i<0)return;const ids=[L[(i+1)%L.length],L[(i+L.length-1)%L.length]].filter(x=>GP_GLB[x]&&!(window._gpGlb||{})[x]);if(ids.length)gpLoadGlb(ids).catch(()=>{});}
 function gpShowCss(){if(document.getElementById("gpShowCss"))return;const s=document.createElement("style");s.id="gpShowCss";s.textContent=`
 .fzs2{--bg:#0b0d12;--sf:#161b26;--ln:rgba(255,255,255,.09);--tx:#eef1f6;--mu:#8d96a6;--ac:#ff8c00;max-width:1100px;margin:0 auto;padding:10px 14px 18px;color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;gap:10px}
