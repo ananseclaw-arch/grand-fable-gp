@@ -129,6 +129,39 @@ function buildCity(S){const T=THREE,W=S.W,M=S.M,sc=S.scene,lo=S.lo,hAt=(x,z)=>RW
       else{gBox(g,cx,0,cz,w/2,h*0.45,d/2,col,roof,ex);gBox(g,cx,h*0.45,cz,w*0.4,h*0.33,d*0.4,col,roof,ex);gBox(g,cx,h*0.78,cz,w*0.3,h*0.22,d*0.3,col,roof,ex);}});
     if(!g.p.length)return;const m=gMesh(g,S.mt.fac);m.castShadow=!lo;m.receiveShadow=!lo;sc.add(m);S.bld[D.id]=m;});}
 
+/* ---------- traffic lights (job 1220-1355): heads from the sim (W.sigHeads), lamps follow RWS.sigPhase. 3 draw calls, built once. ---------- */
+const SIG_LIT={r:"#ff3b30",y:"#ffcc00",g:"#34c759"};   // design-inspo 20261220-140228 palette
+function buildSignals(S){const T=THREE,W=S.W,lo=S.lo,g=G(),gl=G(),pole=la("#3a3f46"),box=la("#1c1f24"),white=la("#f4f1ea"),hoodH=0.03;
+  const heads=[],slots=[];   // slot = {x,y,z,ry,c:"r"|"y"|"g"}
+  const housing=(cx,cz,y0,fx,fz)=>{const alongX=Math.abs(fx)>0.5,hx=alongX?0.15:0.21,hz=alongX?0.21:0.15,y1=y0+1.15;gBox(g,cx,y0,cz,hx,1.15,hz,box);
+    const fxp=cx+fx*0.16,fzp=cz+fz*0.16,ry=Math.atan2(fx,fz),out=[];
+    [["r",y1-0.2],["y",y1-0.575],["g",y1-0.95]].forEach(([c,y])=>{out.push(slots.length);slots.push({x:fxp+fx*0.01,y,z:fzp+fz*0.01,ry,c});
+      gBox(g,cx+fx*0.22,y+0.17,cz+fz*0.22,alongX?0.07:0.17,hoodH,alongX?0.17:0.07,box);});return out;};
+  for(const h of W.sigHeads){const y0=RWS.heightAt(W,h.px,h.pz),hy=RWS.heightAt(W,h.hx,h.hz),H={node:h.node,ns:h.ns,slots:[]};
+    gBox(g,h.px,y0,h.pz,0.09,6.6,0.09,pole);
+    const ax=Math.abs(h.rx)>0.5,mx=(h.px+h.hx)/2,mz=(h.pz+h.hz)/2,half=Math.hypot(h.px-h.hx,h.pz-h.hz)/2+0.25;
+    gBox(g,mx-h.rx*0.1,y0+6.35,mz-h.rz*0.1,ax?half:0.06,0.12,ax?0.06:half,pole);
+    H.slots.push(...housing(h.hx,h.hz,hy+5.2,h.fx,h.fz));
+    if(!lo)H.slots.push(...housing(h.px+h.fx*0.26,h.pz+h.fz*0.26,y0+2.9,h.fx,h.fz));
+    // stop line on the approach's own half, just before its crosswalk
+    const st=h.stop,a=st.med+0.3,b=st.hw-0.4,ys=RWS.heightAt(W,st.x,st.z)+0.025,dx=h.fx*0.2,dz=h.fz*0.2;
+    const P=k=>[st.x+h.rx*k,st.z+h.rz*k];const p0=P(a),p1=P(b);
+    gQuad(gl,[p0[0]-dx,ys,p0[1]-dz],[p1[0]-dx,ys,p1[1]-dz],[p1[0]+dx,ys,p1[1]+dz],[p0[0]+dx,ys,p0[1]+dz],[0,1,0],white);
+    heads.push(H);}
+  // gQuad winding is set by the corner order: make every stop-line quad face up
+  for(let i=0;i<gl.i.length;i+=3){const A=gl.i[i]*3,B=gl.i[i+1]*3,C=gl.i[i+2]*3,ux=gl.p[B]-gl.p[A],uz=gl.p[B+2]-gl.p[A+2],vx=gl.p[C]-gl.p[A],vz=gl.p[C+2]-gl.p[A+2];if(uz*vx-ux*vz<0){const t=gl.i[i+1];gl.i[i+1]=gl.i[i+2];gl.i[i+2]=t;}}
+  const ms=gMesh(g,S.mt.vc),ml=gMesh(gl,S.mt.mark);ms.castShadow=false;ml.castShadow=false;S.scene.add(ms);S.scene.add(ml);
+  const lm=new T.MeshBasicMaterial({color:0xffffff});lm.toneMapped=false;lm.userData.lin=1;
+  const mesh=new T.InstancedMesh(new T.CircleGeometry(0.15,10),lm,slots.length);mesh.frustumCulled=false;mesh.castShadow=false;
+  const D=new T.Object3D();slots.forEach((s,i)=>{D.position.set(s.x,s.y,s.z);D.rotation.set(0,s.ry,0);D.updateMatrix();mesh.setMatrixAt(i,D.matrix);});mesh.instanceMatrix.needsUpdate=true;
+  icol(mesh);S.scene.add(mesh);
+  S.sig={mesh,stat:ms,lines:ml,heads,slots,key:{},C:new T.Color()};placeSignals(S);}
+function placeSignals(S){const G2=S.sig;if(!G2)return;const W=S.W;let dirty=false;
+  for(const N of W.signals){const ph=RWS.sigPhase(W,N),k=ph.ns+ph.ew;if(G2.key[N.i]===k)continue;G2.key[N.i]=k;dirty=true;
+    for(const H of G2.heads){if(H.node!==N.i)continue;const on=H.ns?ph.ns:ph.ew;
+      for(const i of H.slots){const c=G2.slots[i].c;G2.C.set(SIG_LIT[c]).convertSRGBToLinear();if(c!==on)G2.C.multiplyScalar(0.12);G2.mesh.setColorAt(i,G2.C);}}}
+  if(dirty)G2.mesh.instanceColor.needsUpdate=true;}
+
 /* ---------- street furniture: global instanced pools refreshed around the player (no per-cell draw calls) ---------- */
 function buildFurniture(S){const T=THREE,lo=S.lo,N=lo?700:1600;
   const trunk=new T.CylinderGeometry(0.16,0.22,2.6,6).translate(0,1.3,0),can=new T.IcosahedronGeometry(2.2,lo?0:1).translate(0,3.9,0);
@@ -194,7 +227,7 @@ function kit(S,group,D){const T=THREE,groups={};const K={T,S,group,D,low:S.lo,rn
   std(col,r,me,o){const m=new T.MeshStandardMaterial(Object.assign({color:lin(col),roughness:r==null?0.6:r,metalness:me||0},o||{}));m.userData.lin=1;if(S.env)m.envMap=S.env.texture;return m;}};
   return K;}
 
-/* ---------- traffic + rival drawing (traffic.glb, instanced per type, like the racer's gpTrafficBuild) ---------- */
+/* ---------- traffic drawing (traffic.glb, instanced per type, like the racer's gpTrafficBuild) ---------- */
 function buildTrafficDraw(S,src){const T=THREE,types={},n=S.TR.n+4;if(!src)return null;
   Object.keys(RWS.T_TYPES).forEach(type=>{const root=src.getObjectByName(type);if(!root)return;root.updateMatrixWorld(true);const paint=[],glass=[],det=[],glow=[];
     root.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);const mn=(o.material&&o.material.name)||"";
@@ -289,7 +322,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   const sun=new T.DirectionalLight(lin(LOOK.sun),2.3);const sd=new T.Vector3().fromArray(LOOK.sunDir).normalize();S.sunDir=sd;sun.position.copy(sd).multiplyScalar(300);sc.add(sun);sc.add(sun.target);S.sun=sun;
   if(!lo){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc2=sun.shadow.camera;sc2.left=-90;sc2.right=90;sc2.top=90;sc2.bottom=-90;sc2.near=10;sc2.far=900;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.04;}
   S.mt=mats(lo);S.shared=Object.assign(gpCarShared(T),{realRace:gpReal(),night:false});
-  buildCity(S);buildFurniture(S);
+  buildCity(S);buildFurniture(S);buildSignals(S);
   // traffic, pedestrians, walker
   S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
   buildPeds(S);buildWalker(S);
@@ -335,7 +368,7 @@ function tick(S,dt,now){S.t+=dt;const W=S.W;
   if(S.frame%10===0||!S.furnAt)refreshFurniture(S,fx,fz);districtTick(S,fx,fz,dt);
   for(const id in S.dist){const d=S.dist[id];const def=RW.defs[id];if(d.group&&d.group.visible&&def&&def.tick)def.tick(d.group,S,dt);}
   poseCar(S,dt);if(S.wm){S.wm.g.visible=S.mode==="walk";if(S.mode==="walk")poseWalker(S,dt);}
-  placeTraffic(S);placePeds(S);if(S.race)RWUI.raceDraw(S);
+  placeTraffic(S);placePeds(S);placeSignals(S);
   // sun shadow follows the player
   if(S.sun.castShadow){const sx=Math.round(fx/4)*4,sz=Math.round(fz/4)*4;S.sun.position.set(sx+S.sunDir.x*300,S.sunDir.y*300,sz+S.sunDir.z*300);S.sun.target.position.set(sx,0,sz);S.sun.target.updateMatrixWorld();}
   if(S.water&&S.mt.water)S.mt.water.color.setRGB(0.058+0.01*Math.sin(S.t*0.7),0.16,0.27);
@@ -352,7 +385,6 @@ function stepDown(S){if(S.pr>1){S.pr=Math.max(1,S.pr-0.25);S.renderer.setPixelRa
 function simStep(S,dt){const W=S.W;
   if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1}:readInput(S);S.lastInp=inp;
     const ev=RWS.carStep(W,S.car,inp,dt);const ev2=RWS.carVsTraffic(W,S.car,S.TR,dt);const e=Math.max(ev,ev2);
-    if(S.race)RWUI.raceBump(S,dt);
     if(e>3){S.shake=Math.min(0.4,e/60);if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
     const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/250)*0.15,inp.gas||0,S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas);}catch(x){}
     if(S.car.stuck&&!S.stuckShown){S.stuckShown=true;RWUI.stuck(S,true);}if(!S.car.stuck&&S.stuckShown&&Math.abs(S.car.v)>2){S.stuckShown=false;RWUI.stuck(S,false);}}
@@ -361,12 +393,11 @@ function simStep(S,dt){const W=S.W;
   const px=S.mode==="walk"?S.walk.x:S.car.x,pz=S.mode==="walk"?S.walk.z:S.car.z;
   RWS.trafficStep(S.TR,W,dt,{player:S.mode==="drive"?S.car:{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:0},walker:S.mode==="walk"?S.walk:null});
   RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;
-  if(S.race)RWUI.raceStep(S,dt);
   // district name chip
   const D=RWS.districtAt(S.M,px,pz);if(D.id!==S.district){S.district=D.id;RWUI.districtChip(S,D.name);}}
 
 /* ---------- actions used by the UI ---------- */
-RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3||S.race)return false;const c=S.car,spec=RWS.RW_CARS[c.id];S.car.v=0;
+RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3)return false;const c=S.car,spec=RWS.RW_CARS[c.id];S.car.v=0;
   const side=[Math.cos(c.yaw),-Math.sin(c.yaw)];   // the car's left; try the kerb side (right, away from traffic) first, then the left
   let best=null;for(const sg of [-1,1]){const x=c.x+side[0]*sg*(spec.w/2+1.6),z=c.z+side[1]*sg*(spec.w/2+1.6);if(!RWS.blockedAt(S.W,x,z,0.35)&&RWS.surfaceAt(S.W,x,z)!=="water"){best=[x,z];break;}}
   if(!best)best=[c.x-Math.sin(c.yaw)*(spec.len/2+0.8),c.z-Math.cos(c.yaw)*(spec.len/2+0.8)];
@@ -391,7 +422,9 @@ function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S
   get traffic(){return S?S.TR.cars.length:0;},get peds(){return S?S.PD.list.length:0;},get cells(){return S?{pending:S.pending||0,built:S.cellsBuilt||0,states:Object.fromEntries(Object.entries(S.dist).map(([k,v])=>[k,v.state]))}:null;},
   get errors(){return S?S.errors.slice():[];},get pedHits(){return S?S.PD.hits:0;},get pedPushes(){return S?S.PD.pushes:0;},get walkerHits(){return S?S.TR.walkerHits:0;},get stepped(){return S?(S.stepped||[]):[];},get pr(){return S?S.pr:0;},
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
-  get race(){return S&&S.race?RWUI.raceState(S):null;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get furn(){return S?S.furnCount:0;},
+  get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
+  sigSlots(node,ns){if(!S||!S.sig)return[];const out=[];S.sig.heads.forEach(H=>{if(H.node===node&&H.ns===ns)H.slots.forEach(i=>{const s=S.sig.slots[i];out.push({c:s.c,x:s.x,y:s.y,z:s.z});});});return out;},
+  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get furn(){return S?S.furnCount:0;},
   input(o){if(S)S.hook=o?Object.assign({},o):null;},walkInput(o){if(S)S.walkHook=o||null;},teleport(w){return RW.teleport(w);},pause(b){if(S)S.paused=!!b;},
   stepSim(n,dt){if(!S)return;for(let i=0;i<n;i++)simStep(S,dt||1/60);},trafficDebug(){if(!S)return[];return S.TR.cars.map(c=>{const p=RWS.pathAt(c.piece.path,c.s);return{id:c.id,type:c.type,mph:c.v*2.237,lat:Math.hypot(p.x-c.lx,p.z-c.lz)+Math.abs(c.off||0),x:c.x,z:c.z,yaw:c.yaw,len:c.len,w:c.w,hwy:c.piece.cls==="hwy",brake:c.brake};});},
   trafficMin(){if(!S)return null;return{spawn:S.TR.spawnLog.slice(-50)};},getOut(){return RW.getOut();},getIn(){return RW.getIn();},switchCar(id){return RW.switchCar(id);},S:()=>S};}

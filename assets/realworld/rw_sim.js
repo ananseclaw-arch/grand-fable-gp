@@ -1,6 +1,6 @@
 /* rw_sim.js - Grand Fable GP "Real World" (job 1220-1212): the pure simulation. NO THREE, NO DOM.
    World from RW_MAP (rw_map.js): road graph + lane paths, statics + spatial hash, heights/surfaces, the driving model,
-   collisions (soft bumps, no damage), traffic, pedestrians (never hittable), the walker, the Street race, routing.
+   collisions (soft bumps, no damage), traffic, pedestrians (never hittable), the walker, routing.
    Exposes RWS on window and module.exports so Node tests (test_gp_realworld.js) run this exact code.
    Units: metres, seconds, m/s. x east, z south, yaw: heading vector = (sin yaw, cos yaw). Never Math.random here (RWS.rng). */
 (function(G){
@@ -104,6 +104,15 @@ function world(M,opt){opt=opt||{};
   for(let i=0;i<260;i++){const x=W.park[0]+8+fr()*(W.park[2]-W.park[0]-16),z=W.park[1]+8+fr()*(W.park[3]-W.park[1]-16);if(Math.abs(x)<16||inWaterXZ(W,x,z)||lakeD(W,x,z)<14||Math.hypot(x+60,z+560)<14||Math.hypot(x-200,z+800)<16)continue;if(blockedAt(W,x,z,2))continue;W.furn.push({k:"tree",x,z,yaw:fr()*6.28,d:"park",s:0.9+fr()*0.9});addCirc(x,z,0.5,"tree");}
   // ring-side tree line (outside the ring, visual edge of the world) - no colliders needed (behind the wall)
   for(let i=0;i<420;i++){const t=fr();let x,z;if(t<0.5){x=-1650+fr()*3300;z=(fr()<0.5?-1:1)*(1240+fr()*120);}else{z=-1250+fr()*2500;x=(fr()<0.5?-1:1)*(1560+fr()*120);}if(z>W.river[1]-10&&z<W.river[3]+10)continue;W.furn.push({k:"tree",x,z,yaw:fr()*6.28,d:"ringroad",s:1.2+fr()*0.8,far:1});}
+  // traffic-light heads (job 1220-1355): one per approach, far side of the junction (visible while waiting at the line), pole on the far-right sidewalk
+  // corner, mast arm over the approach's lanes. Built after the furniture so its random stream is untouched. Colliders like the street lamps.
+  W.sigHeads=[];W.sigSkipped=0;W.signals.forEach(N=>{N.edges.forEach(ei=>{const E=W.edges[ei],d=dirAt(E,N.i),r=[d[1],-d[0]];
+    let O=E;for(const oj of N.edges){const q=dirAt(W.edges[oj],N.i);if(d[0]*q[0]+d[1]*q[1]<-0.9){O=W.edges[oj];break;}}
+    const back=sb[N.i+":"+O.i]+0.5,px=N.x-d[0]*back+r[0]*(O.hw+0.9),pz=N.z-d[1]*back+r[1]*(O.hw+0.9),arm=E.cls==="art"?3.7:1.85;
+    if(inWaterXZ(W,px,pz)||blockedAt(W,px,pz,0.3)){W.sigSkipped++;return;}
+    const se=sb[N.i+":"+E.i]+0.3;
+    W.sigHeads.push({node:N.i,e:E.i,ns:Math.abs(d[1])>Math.abs(d[0]),px,pz,hx:N.x-d[0]*back+r[0]*arm,hz:N.z-d[1]*back+r[1]*arm,fx:d[0],fz:d[1],rx:r[0],rz:r[1],
+      stop:{x:N.x+d[0]*se,z:N.z+d[1]*se,hw:E.hw,med:E.med}});addCirc(px,pz,0.22,"pole");});});
   W.sideH=new Hash(64);W.side.forEach(S=>{S.path.pts.forEach(p=>W.sideH.add(S,p[0],p[1],p[0],p[1]));});
   W.rpois=M.pois;
   return W;}
@@ -200,6 +209,7 @@ function chooseConn(TR,W,L){const outs=L.outs.filter(c=>c.to.cls!=="hwy"||TR.hwy
   const w=pool.map(c=>c.turn==="s"?(L.cls==="hwy"?12:3):1);let s=w.reduce((a,b)=>a+b,0),u=TR.r()*s;for(let i=0;i<pool.length;i++){u-=w[i];if(u<=0)return pool[i];}return pool[pool.length-1];}
 function tPose(c){const P=c.piece.path,p=pathAt(P,c.s);c.yaw=Math.atan2(p.dx,p.dz);c.x=p.x-p.dz*(c.off||0);c.z=p.z+p.dx*(c.off||0);c.lx=p.x;c.lz=p.z;}
 function tEnter(c,piece,s){if(c.piece){const a=c.piece.cars,i=a.indexOf(c);if(i>=0)a.splice(i,1);}c.piece=piece;c.s=s;piece.cars.push(c);}
+function sigPhase(W,N){const ph=((W.t+N.sig.off)%24);return{ns:ph<8?"g":ph<10?"y":"r",ew:(ph>=12&&ph<20)?"g":(ph>=20&&ph<22)?"y":"r"};}   // lamps only: amber = last 2 s of sigGreen's go window
 function sigGreen(W,N,conn){if(!N.sig)return true;const ph=((W.t+N.sig.off)%24);const L=conn.from,P=L.path.pts,a=P[P.length-2],b=P[P.length-1];const ns=Math.abs(b[1]-a[1])>Math.abs(b[0]-a[0]);
   return ns?ph<10:(ph>=12&&ph<22);}
 function canReserve(W,c,conn){const N=W.nodes[conn.node];if(!sigGreen(W,N,conn))return false;
@@ -314,40 +324,11 @@ function walkerStep(W,wk,inp,dt,ctx){ctx=ctx||{};const mx=inp.mx||0,mz=inp.mz||0
   const solids=ctx.cars||[];for(const c of solids){const d=boxDist(c.x,c.z,c.yaw,c.len/2,c.w/2,nx,nz);if(d<0.35){const s=Math.sin(c.yaw),co=Math.cos(c.yaw),dx=nx-c.x,dz=nz-c.z,lf=dx*s+dz*co,ll=dx*co-dz*s;if(Math.abs(ll)-c.w/2>Math.abs(lf)-c.len/2){const sg=Math.sign(ll)||1;nx+=co*sg*(0.36-d);nz+=-s*sg*(0.36-d);}else{const sg=Math.sign(lf)||1;nx+=s*sg*(0.36-d);nz+=co*sg*(0.36-d);}}}
   wk.x=nx;wk.z=nz;const sf=surfaceAt(W,nx,nz);wk.y=heightAt(W,nx,nz)+(sf==="walk"?0.12:0);wk.ph+=dt*wk.v*(wk.v>3?1.9:2.6);wk.run=!!inp.run&&wk.v>2.5;wk.surf=sf;}
 
-/* ---------- Street race: one lap of the Ring Road ---------- */
+/* ---------- Ring Road loop (centre line; used by the Ring Road district for bridges, lights, signs) ---------- */
 function ringLoop(W){if(W._ring)return W._ring;const R=W.M.roads.find(r=>r.cls==="hwy");let pts=[];R.e.forEach(ei=>{const P=W.edges[ei].pts;P.forEach((p,i)=>{if(pts.length&&i===0)return;pts.push(p);});});
-  const P=makePath(pts),N=Math.ceil(P.len/5),vmax=new Float32Array(N+1);for(let i=0;i<=N;i++){const a=pathAt(P,(i-2)*5<0?(i-2)*5+P.len:(i-2)*5),b=pathAt(P,i*5),c=pathAt(P,((i+2)*5)%P.len);
-    const ax=b.x-a.x,az=b.z-a.z,bx=c.x-b.x,bz=c.z-b.z,cr=Math.abs(ax*bz-az*bx),la=Math.hypot(ax,az),lb=Math.hypot(bx,bz),lc=Math.hypot(c.x-a.x,c.z-a.z);const R2=cr>1e-6?la*lb*lc/(2*cr):1e5;vmax[i]=Math.min(ms(250),Math.sqrt(1.05*GRAV*R2));}
-  for(let k=0;k<2;k++)for(let i=N-1;i>=0;i--)vmax[i]=Math.min(vmax[i],Math.sqrt(vmax[(i+1)%(N+1)]**2+2*9.0*5));
-  W._ring={P,vmax,N,len:P.len,lanes:[2.85,6.55,10.25]};return W._ring;}
+  const P=makePath(pts);W._ring={P,len:P.len};return W._ring;}
 function ringProject(W,x,z,hint){const RL=ringLoop(W),P=RL.P;let best=0,bd=1e9;const n=P.pts.length;const tryI=i=>{i=(i+n-1)%(n-1);const a=P.pts[i],b=P.pts[i+1];const r=dSeg(x,z,a[0],a[1],b[0],b[1]);if(r.d<bd){bd=r.d;best=P.cum[i]+r.t*(P.cum[i+1]-P.cum[i]);}};
   if(hint!=null){const q=pathAt(P,hint);for(let k=-6;k<=6;k++)tryI(q.i+k);}if(bd>40)for(let i=0;i<n-1;i++)tryI(i);return{s:best,d:bd};}
-function raceInit(W,opt){opt=opt||{};const RL=ringLoop(W),s0=ringProject(W,opt.x!=null?opt.x:600,opt.z!=null?opt.z:-1195).s;
-  const names=opt.names||["Rosso Falcon","Shogun GT","Black Star Kente"],ids=opt.ids||["falcon","shogun","kente"];
-  const rv=ids.map((id,i)=>({id,name:names[i],s:s0-12-i*9,lane:RL.lanes[i%2===0?0:1]+0*i,laneT:RL.lanes[i%2===0?0:1],v:0,band:1,done:false,time:0,max:0,x:0,z:0,yaw:0,off:0,k:[1.0,0.985,0.97][i]||1}));
-  rv.forEach((r,i)=>{r.lane=r.laneT=i===1?6.55:i===0?2.85:10.25;});
-  return{s0,start:s0-12,rv,t:0,go:false,count:3,phase:"count",pl:{s:s0+0,lap:0,done:false,time:0,hint:null},order:[],len:RL.len,idle:0,asked:false};}
-function racePose(W,r){const RL=ringLoop(W),q=pathAt(RL.P,((r.s%RL.len)+RL.len)%RL.len);r.x=q.x-q.dz*r.lane;r.z=q.z+q.dx*r.lane;r.yaw=Math.atan2(q.dx,q.dz);r.y=heightAt(W,r.x,r.z);}
-function raceStep(RC,W,dt,ctx){ctx=ctx||{};const RL=ringLoop(W),pl=ctx.player;RC.t+=dt;
-  if(RC.phase==="count"){RC.count-=dt;RC.rv.forEach(r=>racePose(W,r));if(RC.count<=0){RC.phase="race";RC.t=0;}return;}
-  if(RC.phase!=="race")return;
-  // player progress
-  if(pl){const pr=ringProject(W,pl.x,pl.z,RC.pl.hint);RC.pl.hint=pr.s;let ds=pr.s-((RC.pl.s%RL.len)+RL.len)%RL.len;if(ds<-RL.len/2)ds+=RL.len;if(ds>RL.len/2)ds-=RL.len;if(Math.abs(ds)<150)RC.pl.s+=ds;RC.pl.off=pr.d;
-    if(!RC.pl.done&&RC.pl.s-RC.s0>=RL.len){RC.pl.done=true;RC.pl.time=RC.t;RC.order.push("you");}
-    if(Math.abs(pl.v)<0.45)RC.idle+=dt;else RC.idle=0;if(RC.idle>60&&!RC.asked)RC.asked=true;}
-  const ps=RC.pl.s;
-  for(const r of RC.rv){if(r.done){r.v=Math.max(0,r.v-6*dt);r.s+=r.v*dt;racePose(W,r);continue;}
-    const gap=ps-r.s;r.band=(pl?clamp(1+gap*0.0004,0.94,1.06):1)*r.k;const i=Math.floor((((r.s%RL.len)+RL.len)%RL.len)/5);const vm=RL.vmax[i];const lim=vm>=ms(249)?ms(250)*clamp(r.band+0.04,0.965,1):Math.min(vm*Math.min(1.03,r.band),ms(250));
-    const top=ms(250)*1.02;let a=r.v<lim?6.2*(1-Math.pow(r.v/top,6)):-9.0;r.v=clamp(r.v+a*dt,0,Math.min(ms(250),Math.max(lim,r.v-9*dt)));
-    // lane choice: keep clear of the player + traffic ahead
-    const block=(off)=>{let b=false;if(pl&&RC.pl.off!=null){const dd=ps-r.s;if(dd>0&&dd<40&&Math.abs(off-plLane(W,RC,pl))<2.6)b=true;}(ctx.traffic||[]).forEach(c=>{if(c.piece&&c.piece.cls==="hwy"){const pr=ringProject(W,c.x,c.z,null);}});return b;};
-    if(block(r.laneT)){const alt=RL.lanes.filter(l=>l!==r.laneT&&!block(l));if(alt.length)r.laneT=alt[0];}
-    r.lane+=(r.laneT-r.lane)*Math.min(1,dt*1.5);
-    r.s+=r.v*dt;r.max=Math.max(r.max,r.v);racePose(W,r);
-    if(r.s-RC.s0>=RL.len){r.done=true;r.time=RC.t;RC.order.push(r.id);}}
-  if(RC.order.length>=4||(RC.pl.done&&RC.rv.every(r=>r.done)))RC.phase="done";}
-function plLane(W,RC,pl){const RL=ringLoop(W),q=pathAt(RL.P,((RC.pl.s%RL.len)+RL.len)%RL.len);return(pl.x-q.x)*(-q.dz)+(pl.z-q.z)*q.dx;}
-function racePlace(RC){const ahead=RC.rv.filter(r=>r.done&&!RC.pl.done||r.s>RC.pl.s).length;return 1+ahead;}
 
 /* ---------- routing (A* on nodes) ---------- */
 function route(W,ax,az,bx,bz){let na=0,nb=0,da=1e9,db=1e9;W.nodes.forEach(N=>{const d1=Math.hypot(N.x-ax,N.z-az),d2=Math.hypot(N.x-bx,N.z-bz);if(d1<da){da=d1;na=N.i;}if(d2<db){db=d2;nb=N.i;}});
@@ -361,6 +342,6 @@ function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
-  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,raceInit,raceStep,racePlace,route,reachable,districtAt};
+  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,route,reachable,districtAt};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);
