@@ -80,16 +80,17 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 .rw-map .hd h2{flex:1;margin:0;font-size:20px;font-weight:600}
 .rw-pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;background:none;border:0;padding:0;z-index:1;width:44px;height:44px}
 .rw-pin span{position:absolute;bottom:4px;left:40px}.rw-pin.l span{left:auto;right:40px}
-.rw-places{position:absolute;left:0;right:0;bottom:calc(10px + var(--sb));display:flex;gap:8px;overflow-x:auto;padding:0 12px;touch-action:pan-x;z-index:2}
+.rw-places{position:absolute;left:0;right:0;bottom:calc(12px + var(--sb));display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 12px;z-index:2}
+@media (max-width:600px){.rw-pin span{display:none}.rw-pin.sel span{display:block}}
 .rw-places button{flex:none;height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--ln);background:#20242e;font-size:15px;font-weight:600}.rw-places button.race{border-color:var(--ac)}
 .rw-pin i{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--ac);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .rw-pin.race i{background:#fff;border-color:var(--ac)}
 .rw-pin span{padding:2px 8px;border-radius:8px;background:rgba(10,12,16,.78);font-size:13px;font-weight:600;white-space:nowrap}
 .rw-pin.sel i{transform:rotate(-45deg) scale(1.2)}
-.rw-coach{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);width:min(320px,82vw);padding:16px 20px;border-radius:20px;background:#171a22;border:1px solid var(--ln);text-align:center;display:none;z-index:4}
+.rw-coach{position:absolute;left:50%;top:calc(176px + var(--st));transform:translateX(-50%);width:min(320px,82vw);padding:16px 20px;border-radius:20px;background:#171a22;border:1px solid var(--ln);text-align:center;display:none;z-index:4}
 .rw-coach.on{display:block;animation:rwpop .22s ease-out}
 .rw-coach p{margin:0 0 12px;font-size:18px;font-weight:500;line-height:1.4}.rw-coach small{display:block;color:#9ea3ae;margin-top:8px;font-size:13px}
-@keyframes rwpop{from{transform:translate(-50%,-46%);opacity:0}}
+@keyframes rwpop{from{transform:translate(-50%,6px);opacity:0}}
 .rw-fade{position:absolute;inset:0;background:#0e1015;opacity:0;pointer-events:none;transition:opacity .25s;z-index:8}.rw-fade.on{opacity:1}
 .rw-toast{position:absolute;left:50%;top:calc(118px + var(--st));transform:translateX(-50%);padding:12px 16px;border-radius:12px;background:var(--g);border:1px solid var(--ln);font-size:15px;font-weight:500;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9;white-space:nowrap}
 .rw-toast.on{opacity:1}
@@ -175,13 +176,13 @@ function dial(S,mph){const cv=$$("rwDial");if(!cv)return;const x=cv.getContext("
   for(let v=0;v<=300;v+=50){const a=ang(v),ci=Math.cos(a),si=Math.sin(a);x.beginPath();x.moveTo(c+ci*(r-12),c+si*(r-12));x.lineTo(c+ci*(r-22),c+si*(r-22));x.stroke();x.fillText(String(v),c+ci*(r-40),c+si*(r-40));}
   x.fillStyle="#fff";x.font="600 "+Math.round(W*0.24)+"px system-ui,-apple-system,Helvetica";x.fillText(String(Math.round(mph)),c,c+W*0.02);
   x.font="600 "+Math.round(W*0.075)+"px system-ui,-apple-system,Helvetica";x.fillStyle="#c9cdd8";x.fillText(RW_TEXT.mph,c,c+W*0.18);
-  x.font="600 "+Math.round(W*0.085)+"px system-ui,-apple-system,Helvetica";x.fillStyle=S.car.rev?"#ffd9ad":"#9ea3ae";x.fillText(S.car.rev?RW_TEXT.rev:String(S.car.gear||1),c,c+W*0.34);}
+  x.font="600 "+Math.round(W*0.085)+"px system-ui,-apple-system,Helvetica";if(S.car.rev){x.fillStyle="#ffd9ad";x.fillText(RW_TEXT.rev,c,c+W*0.34);}}
 /* map picture: drawn once from RW_MAP into an offscreen canvas (0.4 px per metre) - used by the minimap and the big map */
 RWUI.mapPrep=function(S){const M=S.M,B=M.bounds,K=0.4,w=Math.round((B[2]-B[0])*K),h=Math.round((B[3]-B[1])*K),cv=document.createElement("canvas");cv.width=w;cv.height=h;const x=cv.getContext("2d");
   const X=v=>(v-B[0])*K,Z=v=>(v-B[1])*K;x.fillStyle="#3c4a37";x.fillRect(0,0,w,h);x.fillStyle="#5a5e63";x.fillRect(X(-1225),Z(-935),2450*K,(780-1-(-935))*K);x.fillRect(X(-1225),Z(961),2450*K,(1085-961)*K);
   x.fillStyle="#4f7a3c";x.fillRect(X(M.park[0]),Z(M.park[1]),(M.park[2]-M.park[0])*K,(M.park[3]-M.park[1])*K);
   x.fillStyle="#3d6f99";M.water.forEach(p=>{x.beginPath();p.forEach((q,i)=>i?x.lineTo(X(q[0]),Z(q[1])):x.moveTo(X(q[0]),Z(q[1])));x.closePath();x.fill();});
-  x.fillStyle="#3e4248";M.districts.forEach(D=>D.blds.forEach(b=>x.fillRect(X(b[0]-b[2]/2),Z(b[1]-b[3]/2),b[2]*K,b[3]*K)));
+  x.fillStyle="#3e4248";M.districts.forEach(D=>D.blds.forEach(b=>x.fillRect(X(b[0]-b[2]/2),Z(b[1]-b[3]/2),b[2]*K,b[3]*K)));const St=M.stadium;x.fillStyle="#6b7078";x.beginPath();x.ellipse(X(St.x),Z(St.z),(St.rx+9)*K,(St.rz+9)*K,0,0,7);x.fill();x.fillStyle="#4f8f3a";x.beginPath();x.ellipse(X(St.x),Z(St.z),(St.rx-14)*K,(St.rz-14)*K,0,0,7);x.fill();
   x.lineCap="round";x.lineJoin="round";[["street","#d6d6d2",1],["art","#f4f1e8",1],["hwy","#ffb347",1]].forEach(([cls,col])=>{x.strokeStyle=col;M.edges.filter(e=>e.cls===cls).forEach(e=>{x.lineWidth=Math.max(1.5,M.cls[cls].hw*2*K);x.beginPath();e.pts.forEach((p,i)=>i?x.lineTo(X(p[0]),Z(p[1])):x.moveTo(X(p[0]),Z(p[1])));x.stroke();});});
   // Kora Bridge deck
   x.strokeStyle="#f4f1e8";x.lineWidth=Math.max(2,22*K);x.beginPath();x.moveTo(X(0),Z(745));x.lineTo(X(0),Z(995));x.stroke();
@@ -208,13 +209,13 @@ RWUI.garage=function(S){const T=RW_TEXT,cur=S.car.id;const card=id=>{const c=RWS
       RW.switchCar(id).then(ok=>{S.paused=false;if(!ok){sp.textContent=RWS.RW_CARS[id].top+" "+T.mph;RWUI.toast(S,T.loadFail);return;}RWUI.closeSheet(S);RWUI.toast(S,T.nowDriving+RWS.RW_CARS[id].name);});});});};
 
 /* ---------- big map + fast travel ---------- */
-RWUI.mapOpen=function(S){if(S.race)return;const m=$$("rwMap");m.classList.add("on");S.mapOn=true;S.paused=true;S.touch={steer:0,gas:false,brake:false};RWUI.coachDone(S,1);
+RWUI.mapOpen=function(S){if(S.race)return;const m=$$("rwMap");m.classList.add("on");const tt=$$("rwToast");if(tt)tt.classList.remove("on");S.mapOn=true;S.paused=true;S.touch={steer:0,gas:false,brake:false};RWUI.coachDone(S,1);
   const far=S.mode==="walk"&&Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z)>150;$$("rwBring").style.display=far?"flex":"none";
   const cv=$$("rwMapC"),r=cv.getBoundingClientRect(),dp=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp);const x=cv.getContext("2d"),B=S.M.bounds,K=S.mapK;
-  const top=70,pad=12,aw=r.width-pad*2,ah=r.height-top-pad-90,s=Math.min(aw/((B[2]-B[0])),ah/((B[3]-B[1]))),ox=pad+(aw-(B[2]-B[0])*s)/2,oy=top+(ah-(B[3]-B[1])*s)/2;
+  const top=70,pad=12,aw=r.width-pad*2,ah=r.height-top-pad-(r.width<600?170:90),s=Math.min(aw/((B[2]-B[0])),ah/((B[3]-B[1]))),ox=pad+(aw-(B[2]-B[0])*s)/2,oy=top+(ah-(B[3]-B[1])*s)/2;
   S.mapTf={s,ox,oy};x.setTransform(dp,0,0,dp,0,0);x.fillStyle="#10131a";x.fillRect(0,0,r.width,r.height);x.drawImage(S.mapImg,ox,oy,(B[2]-B[0])*s,(B[3]-B[1])*s);
   const P2=(wx,wz)=>[ox+(wx-B[0])*s,oy+(wz-B[1])*s];
-  x.fillStyle="rgba(255,255,255,.55)";x.font="600 12px system-ui,-apple-system,Helvetica";x.textAlign="center";S.M.districts.forEach(D=>{if(D.id==="ringroad")return;const rr=D.rects[0],p=P2((rr[0]+rr[2])/2,(rr[1]+rr[3])/2+(D.id==="midtown"?-250:0));x.fillText(D.name,p[0],p[1]);});
+  x.fillStyle="rgba(255,255,255,.55)";x.font="600 12px system-ui,-apple-system,Helvetica";x.textAlign="center";S.M.districts.forEach(D=>{if(D.id==="ringroad"||D.id==="park"||D.id==="waterfront")return;const rr=D.rects[0],p=P2((rr[0]+rr[2])/2,(rr[1]+rr[3])/2+(D.id==="midtown"?-250:0));x.fillText(D.name,p[0],p[1]);});
   const me=S.mode==="walk"?S.walk:S.car,pm=P2(me.x,me.z);x.save();x.translate(pm[0],pm[1]);x.rotate(-(me.yaw)+Math.PI);x.fillStyle="#ff8c00";x.strokeStyle="#fff";x.lineWidth=2;x.beginPath();x.moveTo(0,-12);x.lineTo(9,10);x.lineTo(0,5);x.lineTo(-9,10);x.closePath();x.fill();x.stroke();x.restore();
   if(S.mode==="walk"){const pc=P2(S.car.x,S.car.z);x.fillStyle="#fff";x.beginPath();x.arc(pc[0],pc[1],6,0,7);x.fill();x.fillStyle="#fff";x.fillText(RW_TEXT.yourCar,pc[0],pc[1]-10);}
   const pins=$$("rwPins");pins.innerHTML=S.M.pois.filter(p=>p.kind!=="landmark").map(p=>{const q=P2(p.x,p.z);return'<button class="rw-pin'+(p.kind==="race"?" race":"")+(["bridge","stadium","ring"].includes(p.id)?" l":"")+'" data-poi="'+p.id+'" style="left:'+q[0].toFixed(1)+'px;top:'+q[1].toFixed(1)+'px" aria-label="'+ES(p.name)+'"><i></i><span>'+ES(p.name)+'</span></button>';}).join("");
@@ -230,7 +231,7 @@ RWUI.goThere=function(S,p){const f=$$("rwFade");f.classList.add("on");RWUI.close
     S.paused=false;setTimeout(()=>{const e=$$("rwFade");if(e)e.classList.remove("on");if(p.kind==="race")RWUI.raceAsk(S);},120);},260);};
 
 /* ---------- coach marks (first visit only, P.rw.seen) ---------- */
-RWUI.coachShow=function(S){const c=$$("rwCoach");if(S.coach==null||S.coach>2){c.classList.remove("on");return;}$$("rwCoachT").textContent=RW_TEXT.coach[S.coach];$$("rwCoachN").textContent=(S.coach+1)+" of 3";c.classList.add("on");};
+RWUI.coachShow=function(S){const c=$$("rwCoach");if(S.coach==null||S.coach>2){c.classList.remove("on");return;}clearTimeout(S.coachT);const n=S.coach;S.coachT=setTimeout(()=>{if(window.RW&&RW.live&&S.coach===n)RWUI.coachNext(S);},7000);$$("rwCoachT").textContent=RW_TEXT.coach[S.coach];$$("rwCoachN").textContent=(S.coach+1)+" of 3";c.classList.add("on");};
 RWUI.coachNext=function(S){if(S.coach==null)return;S.coach++;if(S.coach>2){S.coach=null;$$("rwCoach").classList.remove("on");const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{seen:1});try{save();}catch(e){}}else window._rwProf=Object.assign({v:1},pr,{seen:1});return;}RWUI.coachShow(S);};
 RWUI.coachDone=function(S,i){if(S.coach===i)RWUI.coachNext(S);};
 

@@ -20,8 +20,8 @@ RW.registerDistrict({id:"ringroad",name:"Ring Road",*build(K){const c=K.col,vc=K
       const b2=b.clone();b2.position.set(q.x-q.dz*ox-q.dx*0.4,6.2,q.z+q.dx*ox-q.dz*0.4);b2.rotation.y=yaw;b2.visible=false;}}
   yield;
   // Street race arch at the north straight (legs outside the road, collider in rw_map.js)
-  const A=K.M.pois.find(p=>p.id==="arch");for(const s of[-1,1])K.box("arch",vc,A.x,0,A.z+s*14.5,1.2,9,1.2,c("#2b2f36"));
-  K.box("arch",vc,A.x,8.4,A.z,1.6,1.6,15.7,c("#2b2f36"));
+  const A=K.M.pois.find(p=>p.id==="arch");for(const s of[-1,1])K.box("arch",vc,A.x,0,A.z+s*14.5,0.7,9,0.7,c("#d9dde2"));
+  K.box("arch",vc,A.x,8.4,A.z,1.6,1.6,15.2,c("#d9dde2"));
   const chk=K.board("STREET RACE",20,1.6,"#ff8c00","#1a1206");chk.position.set(A.x-1.65,9.2,A.z);chk.rotation.y=-Math.PI/2;K.mesh(chk);const chk2=chk.clone();chk2.position.x=A.x+1.65;chk2.rotation.y=Math.PI/2;K.mesh(chk2);
   for(let i=0;i<24;i++){const z=A.z-14+i*1.2;K.box("arch",vc,A.x,0.02,z+0.6,0.6,0.02,0.6,i%2?c("#f4f1ea"):c("#1d1f24"));K.box("arch",vc,A.x+1.2,0.02,z+0.6,0.6,0.02,0.6,i%2?c("#1d1f24"):c("#f4f1ea"));}
   K.flush(false);}});

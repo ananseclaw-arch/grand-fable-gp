@@ -6,14 +6,14 @@ RW.registerDistrict({id:"waterfront",name:"Harbour Walk",*build(K){const c=K.col
   for(let x=-1190;x<1190;x+=3.2)K.box("deck",vc,x,0.08,(732+R[1])/2,0.04,0.01,(R[1]-732)/2,c("#7d5c3d"));
   yield;K.drawRails();yield;
   // Kora Bridge: two towers (one per bank), suspension cables, deck sides + girder
-  const steel=c("#d24b2e"),grey=c("#b8b6b0"),hw=B.hw;
+  const steel=c("#e7e5df"),grey=c("#b8b6b0"),hw=B.hw;
   for(const tz of[R[1]+12,R[3]-12]){for(const s of[-1,1]){const y0=K.heightAt(0,tz);K.box("br",vc,s*(hw+1.2),-3,tz,1.1,y0+46,1.6,steel);}
     for(const y of[22,40])K.box("br",vc,0,K.heightAt(0,tz)+y,tz,hw+2.3,1.4,1.2,steel);}
   const top=K.heightAt(0,R[1]+12)+46;
   for(const s of[-1,1]){let prev=null;for(let z=B.z0;z<=B.z1+0.1;z+=10){const t1=R[1]+12,t2=R[3]-12;let y;if(z<t1)y=K.heightAt(s*0,z)+2+(top-2-K.heightAt(0,z))*Math.pow((z-B.z0)/(t1-B.z0),1.6);else if(z>t2)y=K.heightAt(0,z)+2+(top-2-K.heightAt(0,z))*Math.pow((B.z1-z)/(B.z1-t2),1.6);else{const u=(z-t1)/(t2-t1);y=top-(top-K.heightAt(0,(t1+t2)/2)-4)*(1-Math.pow(2*u-1,2));}
       const x=s*(hw+1.2);if(prev)K.seg("cab",vc,prev[0],prev[1],prev[2],x,y,z,0.25,c("#e8e4dc"));prev=[x,y,z];
       const yd=K.heightAt(0,z);if(y-yd>2.5)K.seg("cab",vc,x,yd+1,z,x,y,z,0.07,c("#e8e4dc"));}}
-  for(let z=B.z0;z<B.z1;z+=10){const y=K.heightAt(0,z+5);K.box("br",vc,0,y-1.6,z+5,hw,1.55,5.05,grey);for(const s of[-1,1])K.box("br",vc,s*(hw+0.1),y-1.6,z+5,0.2,1.6,5.05,steel);}
+  for(let z=B.z0;z<B.z1;z+=10){const y=K.heightAt(0,z+5);const yl=Math.min(K.heightAt(0,z),K.heightAt(0,z+10),y);K.box("br",vc,0,yl-1.9,z+5,hw,1.5,5.05,grey);for(const s of[-1,1])K.box("br",vc,s*(hw+0.1),yl-1.9,z+5,0.2,1.6,5.05,steel);}
   yield;
   // the big wheel: a rotating group (tick below)
   const W0=K.M.pois.find(p=>p.id==="wheel"),T=K.T,g=new T.Group();g.name="rwWheel";g.position.set(W0.x,27,W0.z);

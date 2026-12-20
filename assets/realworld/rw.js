@@ -368,7 +368,7 @@ function simStep(S,dt){const W=S.W;
 /* ---------- actions used by the UI ---------- */
 RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3||S.race)return false;const c=S.car,spec=RWS.RW_CARS[c.id];S.car.v=0;
   const side=[Math.cos(c.yaw),-Math.sin(c.yaw)];   // the car's left; try the kerb side (right, away from traffic) first, then the left
-  let best=null;for(const sg of [-1,1]){const x=c.x+side[0]*sg*(spec.w/2+0.7),z=c.z+side[1]*sg*(spec.w/2+0.7);if(!RWS.blockedAt(S.W,x,z,0.35)&&RWS.surfaceAt(S.W,x,z)!=="water"){best=[x,z];break;}}
+  let best=null;for(const sg of [-1,1]){const x=c.x+side[0]*sg*(spec.w/2+1.6),z=c.z+side[1]*sg*(spec.w/2+1.6);if(!RWS.blockedAt(S.W,x,z,0.35)&&RWS.surfaceAt(S.W,x,z)!=="water"){best=[x,z];break;}}
   if(!best)best=[c.x-Math.sin(c.yaw)*(spec.len/2+0.8),c.z-Math.cos(c.yaw)*(spec.len/2+0.8)];
   S.walk=RWS.newWalker(best[0],best[1],c.yaw);S.mode="walk";S.blend=0.4;S.cy=c.yaw;GPA.stopEngine();RWUI.modeChanged(S);return true;};
 RW.getIn=function(){if(!S||S.mode!=="walk")return false;const d=Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z);if(d>4.5)return false;S.mode="drive";S.blend=0.4;S.cy=S.car.yaw;S.car.rev=false;GPA.startEngine();RWUI.modeChanged(S);return true;};
