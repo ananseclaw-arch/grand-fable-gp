@@ -212,6 +212,12 @@ function tEnter(c,piece,s){if(c.piece){const a=c.piece.cars,i=a.indexOf(c);if(i>
 function sigPhase(W,N){const ph=((W.t+N.sig.off)%24);return{ns:ph<8?"g":ph<10?"y":"r",ew:(ph>=12&&ph<20)?"g":(ph>=20&&ph<22)?"y":"r"};}   // lamps only: amber = last 2 s of sigGreen's go window
 function sigGreen(W,N,conn){if(!N.sig)return true;const ph=((W.t+N.sig.off)%24);const L=conn.from,P=L.path.pts,a=P[P.length-2],b=P[P.length-1];const ns=Math.abs(b[1]-a[1])>Math.abs(b[0]-a[0]);
   return ns?ph<10:(ph>=12&&ph<22);}
+// the signal the player is driving toward (HUD, job 1221-2159): approach side only, hidden once past the stop line
+function signalAhead(W,x,z,yaw,v){const fx=Math.sin(yaw),fz=Math.cos(yaw),range=Math.max(110,Math.abs(v||0)*3);let best=null;
+  for(const h of W.sigHeads){if(fx*-h.fx+fz*-h.fz<0.8)continue;const N=W.nodes[h.node],dx=x-N.x,dz=z-N.z,along=dx*h.fx+dz*h.fz,lat=dx*h.rx+dz*h.rz;
+    const d=along-Math.hypot(h.stop.x-N.x,h.stop.z-N.z);if(d<-3||d>range||Math.abs(lat)>h.stop.hw+1.5||(best&&d>=best.dist))continue;
+    const ph=sigPhase(W,N);best={state:h.ns?ph.ns:ph.ew,dist:d,node:h.node};}
+  return best;}
 function canReserve(W,c,conn){const N=W.nodes[conn.node];if(!sigGreen(W,N,conn))return false;
   // Ring Road junctions: side-road traffic waits while the player is coming fast along the ring (no surprise crossings at 250 mph)
   const pl=W._pl;if(pl&&conn.from.cls!=="hwy"&&N.hwy){const dx=N.x-pl.x,dz=N.z-pl.z,d=Math.hypot(dx,dz),sp=Math.abs(pl.v||0);if(sp>8&&d<Math.max(120,sp*7)&&(dx*Math.sin(pl.yaw)+dz*Math.cos(pl.yaw))>-20)return false;}for(const[id,o]of N.occ){if(id===c.id)continue;if(o!==conn&&conn.conf.has(o))return false;}
@@ -342,6 +348,6 @@ function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
-  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,route,reachable,districtAt};
+  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);

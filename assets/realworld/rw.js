@@ -133,10 +133,10 @@ function buildCity(S){const T=THREE,W=S.W,M=S.M,sc=S.scene,lo=S.lo,hAt=(x,z)=>RW
 const SIG_LIT={r:"#ff3b30",y:"#ffcc00",g:"#34c759"};   // design-inspo 20261220-140228 palette
 function buildSignals(S){const T=THREE,W=S.W,lo=S.lo,g=G(),gl=G(),pole=la("#3a3f46"),box=la("#1c1f24"),white=la("#f4f1ea"),hoodH=0.03;
   const heads=[],slots=[];   // slot = {x,y,z,ry,c:"r"|"y"|"g"}
-  const housing=(cx,cz,y0,fx,fz)=>{const alongX=Math.abs(fx)>0.5,hx=alongX?0.15:0.21,hz=alongX?0.21:0.15,y1=y0+1.15;gBox(g,cx,y0,cz,hx,1.15,hz,box);
-    const fxp=cx+fx*0.16,fzp=cz+fz*0.16,ry=Math.atan2(fx,fz),out=[];
-    [["r",y1-0.2],["y",y1-0.575],["g",y1-0.95]].forEach(([c,y])=>{out.push(slots.length);slots.push({x:fxp+fx*0.01,y,z:fzp+fz*0.01,ry,c});
-      gBox(g,cx+fx*0.22,y+0.17,cz+fz*0.22,alongX?0.07:0.17,hoodH,alongX?0.17:0.07,box);});return out;};
+  const housing=(cx,cz,y0,fx,fz)=>{const alongX=Math.abs(fx)>0.5,hx=alongX?0.26:0.36,hz=alongX?0.36:0.26,y1=y0+1.95;gBox(g,cx,y0,cz,hx,1.95,hz,box);
+    const fxp=cx+fx*0.27,fzp=cz+fz*0.27,ry=Math.atan2(fx,fz),out=[];
+    [["r",y1-0.34],["y",y1-0.975],["g",y1-1.61]].forEach(([c,y])=>{out.push(slots.length);slots.push({x:fxp+fx*0.01,y,z:fzp+fz*0.01,ry,c});
+      gBox(g,cx+fx*0.37,y+0.29,cz+fz*0.37,alongX?0.12:0.29,hoodH,alongX?0.29:0.12,box);});return out;};
   for(const h of W.sigHeads){const y0=RWS.heightAt(W,h.px,h.pz),hy=RWS.heightAt(W,h.hx,h.hz),H={node:h.node,ns:h.ns,slots:[]};
     gBox(g,h.px,y0,h.pz,0.09,6.6,0.09,pole);
     const ax=Math.abs(h.rx)>0.5,mx=(h.px+h.hx)/2,mz=(h.pz+h.hz)/2,half=Math.hypot(h.px-h.hx,h.pz-h.hz)/2+0.25;
@@ -152,7 +152,7 @@ function buildSignals(S){const T=THREE,W=S.W,lo=S.lo,g=G(),gl=G(),pole=la("#3a3f
   for(let i=0;i<gl.i.length;i+=3){const A=gl.i[i]*3,B=gl.i[i+1]*3,C=gl.i[i+2]*3,ux=gl.p[B]-gl.p[A],uz=gl.p[B+2]-gl.p[A+2],vx=gl.p[C]-gl.p[A],vz=gl.p[C+2]-gl.p[A+2];if(uz*vx-ux*vz<0){const t=gl.i[i+1];gl.i[i+1]=gl.i[i+2];gl.i[i+2]=t;}}
   const ms=gMesh(g,S.mt.vc),ml=gMesh(gl,S.mt.mark);ms.castShadow=false;ml.castShadow=false;S.scene.add(ms);S.scene.add(ml);
   const lm=new T.MeshBasicMaterial({color:0xffffff});lm.toneMapped=false;lm.userData.lin=1;
-  const mesh=new T.InstancedMesh(new T.CircleGeometry(0.15,10),lm,slots.length);mesh.frustumCulled=false;mesh.castShadow=false;
+  const mesh=new T.InstancedMesh(new T.CircleGeometry(0.27,14),lm,slots.length);mesh.frustumCulled=false;mesh.castShadow=false;
   const D=new T.Object3D();slots.forEach((s,i)=>{D.position.set(s.x,s.y,s.z);D.rotation.set(0,s.ry,0);D.updateMatrix();mesh.setMatrixAt(i,D.matrix);});mesh.instanceMatrix.needsUpdate=true;
   icol(mesh);S.scene.add(mesh);
   S.sig={mesh,stat:ms,lines:ml,heads,slots,key:{},C:new T.Color()};placeSignals(S);}
@@ -161,6 +161,15 @@ function placeSignals(S){const G2=S.sig;if(!G2)return;const W=S.W;let dirty=fals
     for(const H of G2.heads){if(H.node!==N.i)continue;const on=H.ns?ph.ns:ph.ew;
       for(const i of H.slots){const c=G2.slots[i].c;G2.C.set(SIG_LIT[c]).convertSRGBToLinear();if(c!==on)G2.C.multiplyScalar(0.12);G2.mesh.setColorAt(i,G2.C);}}}
   if(dirty)G2.mesh.instanceColor.needsUpdate=true;}
+
+/* ---------- Ring Road marker posts (job 1221-2159): close, evenly spaced objects are what make 250 mph look fast ---------- */
+function buildRingPosts(S){const T=THREE,W=S.W,P=RWS.ringLoop(W).P,hw=W.edges.find(e=>e.cls==="hwy").hw,g=G();
+  gBox(g,0,0,0,0.11,0.95,0.11,la("#e8e6e0"));gBox(g,0,0.95,0,0.13,0.35,0.13,la("#ff8c00"));
+  const geo=gMesh(g,S.mt.vc).geometry,step=S.lo?18:12,at=[],joins=W.nodes.filter(N=>N.hwy&&N.edges.some(i=>W.edges[i].cls!=="hwy"));
+  for(let s=0;s<P.len;s+=step){const q=RWS.pathAt(P,s);for(const sd of[-1,1]){const x=q.x-q.dz*sd*(hw+1.1),z=q.z+q.dx*sd*(hw+1.1);
+    if(joins.some(N=>Math.hypot(N.x-x,N.z-z)<34)||RWS.surfaceAt(W,x,z)==="water")continue;at.push([x,RWS.heightAt(W,x,z),z,Math.atan2(q.dx,q.dz)]);}}
+  const m=new T.InstancedMesh(geo,S.mt.vc,at.length),D=new T.Object3D();at.forEach((a,i)=>{D.position.set(a[0],a[1],a[2]);D.rotation.set(0,a[3],0);D.updateMatrix();m.setMatrixAt(i,D.matrix);});
+  m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;m.castShadow=false;S.scene.add(m);S.ringPosts=at.length;}
 
 /* ---------- street furniture: global instanced pools refreshed around the player (no per-cell draw calls) ---------- */
 function buildFurniture(S){const T=THREE,lo=S.lo,N=lo?700:1600;
@@ -298,13 +307,14 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.4);cam.position.x+=p.px;cam.position.z+=p.pz;cam.lookAt(w.x,w.y+1.25,w.z);cam.fov+=(58-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();return;}
   const spec=RWS.RW_CARS[c.id],mph=Math.abs(c.v)*2.237,mode=S.camMode;const cfg=mode==="far"?{d:spec.cam.d*1.6,h:spec.cam.h*1.5,look:spec.cam.look}:mode==="hood"?{d:-0.4,h:(S.cm&&S.cm.S?1.25:1.3)+(c.id==="suv"?0.35:0),look:1.2}:spec.cam;
   const back=c.rev?-1:1;S.cy=S.cy==null?c.yaw:S.cy;S.cy+=RWS.angWrap(c.yaw-S.cy)*Math.min(1,dt*(mode==="hood"?30:4.2));
-  const d=cfg.d*(1+Math.min(0.18,mph/1400)),tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h;
+  const sp=Math.max(0,Math.min(1,(mph-90)/160)),d=cfg.d*(1-0.07*sp),tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h-0.35*sp;
   if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(c.yaw)*30,c.y+cfg.h-0.6,c.z+Math.cos(c.yaw)*30);}
   else{const k=1-Math.exp(-dt*9);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.6);cam.position.x+=p.px;cam.position.z+=p.pz;
     if(S.shake>0){S.shake-=dt;if(!S.rm){cam.position.x+=(Math.random()-0.5)*0.12*S.shake;cam.position.y+=(Math.random()-0.5)*0.12*S.shake;}}
+    if(!S.rm&&sp>0.5&&c.surf!=="grass"){cam.position.x+=(Math.random()-0.5)*0.03*(sp-0.5);cam.position.y+=(Math.random()-0.5)*0.03*(sp-0.5);}
     cam.lookAt(c.x+Math.sin(c.yaw)*4*back,c.y+cfg.look,c.z+Math.cos(c.yaw)*4*back);}
-  const fov=60+Math.max(0,Math.min(14,(mph-120)/130*14));cam.fov+=(fov-cam.fov)*Math.min(1,dt*2);cam.updateProjectionMatrix();}
+  const fov=60+20*sp;cam.fov+=(fov-cam.fov)*Math.min(1,dt*2);cam.updateProjectionMatrix();}
 
 /* ---------- start / stop ---------- */
 RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=readRw(),lo=low();
@@ -322,7 +332,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   const sun=new T.DirectionalLight(lin(LOOK.sun),2.3);const sd=new T.Vector3().fromArray(LOOK.sunDir).normalize();S.sunDir=sd;sun.position.copy(sd).multiplyScalar(300);sc.add(sun);sc.add(sun.target);S.sun=sun;
   if(!lo){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc2=sun.shadow.camera;sc2.left=-90;sc2.right=90;sc2.top=90;sc2.bottom=-90;sc2.near=10;sc2.far=900;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.04;}
   S.mt=mats(lo);S.shared=Object.assign(gpCarShared(T),{realRace:gpReal(),night:false});
-  buildCity(S);buildFurniture(S);buildSignals(S);
+  buildCity(S);buildFurniture(S);buildSignals(S);buildRingPosts(S);
   // traffic, pedestrians, walker
   S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
   buildPeds(S);buildWalker(S);
@@ -422,7 +432,7 @@ function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S
   get traffic(){return S?S.TR.cars.length:0;},get peds(){return S?S.PD.list.length:0;},get cells(){return S?{pending:S.pending||0,built:S.cellsBuilt||0,states:Object.fromEntries(Object.entries(S.dist).map(([k,v])=>[k,v.state]))}:null;},
   get errors(){return S?S.errors.slice():[];},get pedHits(){return S?S.PD.hits:0;},get pedPushes(){return S?S.PD.pushes:0;},get walkerHits(){return S?S.TR.walkerHits:0;},get stepped(){return S?(S.stepped||[]):[];},get pr(){return S?S.pr:0;},
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
-  get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
+  get signalAhead(){return S&&S.sigAhead||null;},get ringPosts(){return S?S.ringPosts:0;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
   sigSlots(node,ns){if(!S||!S.sig)return[];const out=[];S.sig.heads.forEach(H=>{if(H.node===node&&H.ns===ns)H.slots.forEach(i=>{const s=S.sig.slots[i];out.push({c:s.c,x:s.x,y:s.y,z:s.z});});});return out;},
   project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get furn(){return S?S.furnCount:0;},
   input(o){if(S)S.hook=o?Object.assign({},o):null;},walkInput(o){if(S)S.walkHook=o||null;},teleport(w){return RW.teleport(w);},pause(b){if(S)S.paused=!!b;},
