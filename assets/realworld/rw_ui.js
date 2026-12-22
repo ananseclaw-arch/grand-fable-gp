@@ -38,7 +38,7 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 .rw-chip.on{opacity:1}
 #rwSpd{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .rw-sig{position:absolute;top:calc(114px + var(--st));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:7px;padding:8px 12px 8px 9px;border-radius:30px;background:#111318;border:2px solid rgba(255,255,255,.28);box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none;white-space:nowrap}
-@media (max-width:430px){.rw-sig{left:calc(50% + 30px);gap:6px;padding:7px 9px 7px 7px}.rw-sig i{width:28px!important;height:28px!important}.rw-sig b{font-size:22px!important;min-width:52px!important}}\n.rw-sig.on{display:flex}.rw-sig i{width:30px;height:30px;border-radius:50%;background:#33363d}
+@media (max-width:430px){.rw-sig{left:calc(50% + 30px);gap:6px;padding:7px 9px 7px 7px}.rw-sig i{width:28px!important;height:28px!important}.rw-sig b{font-size:22px!important;min-width:52px!important}}\n@media (max-height:500px) and (min-width:700px){.rw-sig{top:calc(12px + var(--st))}}\n.rw-sig.on{display:flex}.rw-sig i{width:30px;height:30px;border-radius:50%;background:#33363d}
 .rw-sig[data-s=r] i[data-c=r]{background:#ff3b30}.rw-sig[data-s=y] i[data-c=y]{background:#ffcc00}.rw-sig[data-s=g] i[data-c=g]{background:#34c759}
 .rw-sig b{font-size:24px;font-weight:800;min-width:58px;text-align:center;margin-left:3px}
 #rwDial{position:absolute;right:calc(12px + var(--sr));bottom:calc(150px + var(--sb));width:124px;height:124px;pointer-events:none}
