@@ -164,9 +164,9 @@ function placeSignals(S){const G2=S.sig;if(!G2)return;const W=S.W;let dirty=fals
 
 /* ---------- Ring Road marker posts (job 1221-2159): close, evenly spaced objects are what make 250 mph look fast ---------- */
 function buildRingPosts(S){const T=THREE,W=S.W,P=RWS.ringLoop(W).P,hw=W.edges.find(e=>e.cls==="hwy").hw,g=G();
-  gBox(g,0,0,0,0.11,0.95,0.11,la("#e8e6e0"));gBox(g,0,0.95,0,0.13,0.35,0.13,la("#ff8c00"));
-  const geo=gMesh(g,S.mt.vc).geometry,step=S.lo?18:12,at=[],joins=W.nodes.filter(N=>N.hwy&&N.edges.some(i=>W.edges[i].cls!=="hwy"));
-  for(let s=0;s<P.len;s+=step){const q=RWS.pathAt(P,s);for(const sd of[-1,1]){const x=q.x-q.dz*sd*(hw+1.1),z=q.z+q.dx*sd*(hw+1.1);
+  gBox(g,0,0,0,0.14,1.25,0.14,la("#f4f1ea"));gBox(g,0,1.25,0,0.17,0.55,0.17,la("#ff8c00"));
+  const geo=gMesh(g,S.mt.vc).geometry,step=S.lo?16:10,at=[],joins=W.nodes.filter(N=>N.hwy&&N.edges.some(i=>W.edges[i].cls!=="hwy"));
+  for(let s=0;s<P.len;s+=step){const q=RWS.pathAt(P,s);for(const sd of[-1,1]){const x=q.x-q.dz*sd*(hw+0.7),z=q.z+q.dx*sd*(hw+0.7);
     if(joins.some(N=>Math.hypot(N.x-x,N.z-z)<34)||RWS.surfaceAt(W,x,z)==="water")continue;at.push([x,RWS.heightAt(W,x,z),z,Math.atan2(q.dx,q.dz)]);}}
   const m=new T.InstancedMesh(geo,S.mt.vc,at.length),D=new T.Object3D();at.forEach((a,i)=>{D.position.set(a[0],a[1],a[2]);D.rotation.set(0,a[3],0);D.updateMatrix();m.setMatrixAt(i,D.matrix);});
   m.instanceMatrix.needsUpdate=true;m.frustumCulled=false;m.castShadow=false;S.scene.add(m);S.ringPosts=at.length;}
