@@ -321,9 +321,9 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
    at iPad size, so the city gets a cheaper version: the scene is still drawn straight to the screen as before (same colours, anti-aliasing,
    24-bit depth, tone mapping once), and
    - glow = soft halos drawn IN the scene at the lit traffic lamps and round the sun (screen blend: bright things can't wash out; walls hide them);
-   - blur = only the left and right edge strips, laid over the picture from a copy of the last frames' strips (nothing is copied below 120 mph).
+   - blur = only the left and right edge strips below the skyline, laid over the picture from a copy of the last frames' strips (nothing is copied below 120 mph).
    Switches: ?glow=0 / ?sblur=0 in the address, RW.setLook({glow,blur}) while running; Low quality = both off; stepDown() drops them first. */
-const FX={lamp:0.75,sun:1,from:120,full:250,len:0.05,mix:0.62,side:0.17};
+const FX={lamp:0.75,sun:1,from:120,full:250,len:0.1,mix:0.5,side:0.17};
 function fxFlag(n){try{return new URLSearchParams(location.search).get(n)!=="0";}catch(e){return true;}}
 function fxInit(S){S.fx={glow:!S.lo&&fxFlag("glow"),blur:!S.lo&&fxFlag("sblur"),k:0,w:0,h:0,o:null,ready:0,lost:false,drawn:false,halo:null,sun:null};}
 function fxGlowBuild(S){const T=S.T,F=S.fx,n=S.sig.slots.length,add={transparent:true,depthWrite:false,fog:false,toneMapped:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneMinusDstColorFactor,blendDst:T.OneFactor};
@@ -342,14 +342,16 @@ function fxGlowBuild(S){const T=S.T,F=S.fx,n=S.sig.slots.length,add={transparent
 function fxGlow(S){const F=S.fx;if(!F.glow||!S.sig){if(F.halo)F.halo.visible=F.sun.visible=false;return;}if(!F.halo)fxGlowBuild(S);F.halo.visible=F.sun.visible=true;
   F.sun.position.copy(S.sunDir).multiplyScalar(F.sunD).add(S.cam.position);
   if(S.sig.ver!==F.ver){F.ver=S.sig.ver;const A=F.col.array,c=new S.T.Color();S.sig.slots.forEach((q,i)=>{if(q.lit)c.set(SIG_LIT[q.c]).toArray(A,i*3);else A[i*3]=A[i*3+1]=A[i*3+2]=0;});F.col.needsUpdate=true;}}
-function fxBuild(S){const T=S.T,F=S.fx,w=FX.side*2,q=(a,b)=>[a,-1,0,b,-1,0,b,1,0,a,1,0];
+function fxBuild(S){const T=S.T,F=S.fx,w=FX.side*2,t=0.27,q=(a,b)=>[a,-1,0,b,-1,0,b,t,0,a,t,0];   // t: the strips stop at 63% of the screen height
+ 
   // only two strips are ever drawn; their inner edge fades to nothing, so there is no visible border
   const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(q(-1,-1+w).concat(q(1-w,1)),3));g.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
   const m=new T.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
     uniforms:{tCol:{value:null},uK:{value:0},uAsp:{value:1},uS:{value:[0,1,2,3].map(()=>new T.Vector3(0,0,0))}},vertexShader:"varying vec2 vUv;void main(){vUv=position.xy*0.5+0.5;gl_Position=vec4(position.xy,0.0,1.0);}",
-    fragmentShader:"uniform sampler2D tCol;uniform float uK;uniform float uAsp;uniform vec3 uS[4];varying vec2 vUv;void main(){vec2 d=vUv-vec2(0.5,0.52);float e=min(vUv.x,1.0-vUv.x)/"+FX.side.toFixed(3)+";float m=smoothstep(1.0,0.25,e);"+
+    fragmentShader:"uniform sampler2D tCol;uniform float uK;uniform float uAsp;uniform vec3 uS[4];varying vec2 vUv;void main(){vec2 d=vUv-vec2(0.5,0.52);float e=min(vUv.x,1.0-vUv.x)/"+FX.side.toFixed(3)+";float m=smoothstep(1.0,0.25,e)*(1.0-smoothstep(0.50,0.63,vUv.y));"+   // road and verge only: the far skyline and sky stay clean
       "for(int i=0;i<4;i++)if(uS[i].z>0.0){vec2 q=vUv-uS[i].xy;q.x*=uAsp;m*=smoothstep(uS[i].z,uS[i].z*2.0,length(q));}"+
-      "float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));float L="+FX.len.toFixed(3)+"*uK*m;vec3 c=vec3(0.0);for(int i=0;i<5;i++)c+=texture2D(tCol,vUv+d*L*((float(i)+j)/5.0-0.5)).rgb;gl_FragColor=vec4(c*0.2,m*min(1.0,uK*2.5)*"+FX.mix.toFixed(2)+");}"});
+      "float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));float L="+FX.len.toFixed(3)+"*uK*m;vec3 c=vec3(0.0);for(int i=0;i<6;i++)c+=texture2D(tCol,vUv+d*L*((float(i)+j)/6.0-1.0)).rgb;gl_FragColor=vec4(c/6.0,m*min(1.0,uK*2.5)*"+FX.mix.toFixed(2)+");}"});
+  // the smear reaches INWARD (where a passing post was a moment ago), so the old copy and the new one join into a streak, not a double image
   const quad=new T.Mesh(g,m);quad.frustumCulled=false;const sc=new T.Scene();sc.add(quad);F.o={m,quad,sc,cam:new T.OrthographicCamera(-1,1,1,-1,0,1),tex:null,v:new T.Vector3()};F.w=F.h=0;}
 function fxSize(S,w,h){const T=S.T,F=S.fx,O=F.o;F.w=w;F.h=h;F.ready=0;if(O.tex)O.tex.dispose();
   const t=O.tex=new T.DataTexture(null,w,h,T.RGBFormat);t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;S.renderer.initTexture(t);   // RGB: the canvas has no alpha, and GL refuses to copy RGB into RGBA
@@ -366,8 +368,8 @@ function fxBlur(S,dt){const F=S.fx,r=S.renderer,want=fxBlurWant(S);F.k=want===0?
   if(F.lost||!F.k){F.ready=0;return;}
   const gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;if(!F.o)fxBuild(S);if(w!==F.w||h!==F.h)fxSize(S,w,h);const O=F.o,U=O.m.uniforms;
   if(F.ready>1){U.uK.value=F.k;fxSignals(S);const ac=r.autoClear;r.autoClear=false;r.render(O.sc,O.cam);r.autoClear=ac;F.drawn=true;}
-  const sw=Math.min(w,Math.ceil(w*(FX.side+0.012)));r.state.activeTexture(gl.TEXTURE0);r.state.bindTexture(gl.TEXTURE_2D,r.properties.get(O.tex).__webglTexture);
-  const x=(F.side=!F.side)?0:w-sw;gl.copyTexSubImage2D(gl.TEXTURE_2D,0,x,0,x,0,sw,h);r.state.unbindTexture();F.ready++;}   // one side per frame, taking turns: half the copying
+  const sw=Math.min(w,Math.ceil(w*(FX.side+0.012))),sh=Math.ceil(h*0.65);r.state.activeTexture(gl.TEXTURE0);r.state.bindTexture(gl.TEXTURE_2D,r.properties.get(O.tex).__webglTexture);
+  const x=(F.side=!F.side)?0:w-sw;gl.copyTexSubImage2D(gl.TEXTURE_2D,0,x,0,x,0,sw,sh);r.state.unbindTexture();F.ready++;}   // one side per frame, taking turns: half the copying
 RW.setLook=function(o){if(!S)return null;const F=S.fx;if(o){if("glow"in o)F.glow=!!o.glow&&!S.lo;if("blur"in o)F.blur=!!o.blur&&!S.lo;if(!F.blur){F.k=0;fxDispose(S);}}return{glow:F.glow,blur:F.blur,k:F.k,drawn:F.drawn,halos:!!(F.halo&&F.halo.visible),low:S.lo,dropped:!!F.dropped};};
 RW.FX=FX;
 
