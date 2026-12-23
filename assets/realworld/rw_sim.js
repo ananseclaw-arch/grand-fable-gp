@@ -219,7 +219,8 @@ function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;l
   return ev;}
 function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfaceAt(W,car.x,car.z),g=surf==="grass"?0.7:1;car.surf=surf;
   const gas=clamp(inp.gas||0,0,1),brk=clamp(inp.brake||0,0,1),st=clamp(inp.steer||0,-1,1);
-  car.steer+=(st-car.steer)*Math.min(1,dt*(Math.abs(st)>Math.abs(car.steer)?5:8));
+  if(inp.easy){const back=st===0||st*car.steer<0,r=back?5.5:3.6-1.0*clamp((m-20)/80,0,1);car.steer+=clamp(st-car.steer,-r*dt,r*dt);}   // player: the wheel winds on (slower at speed) and springs back fast; a tap is a nudge
+  else car.steer+=(st-car.steer)*Math.min(1,dt*(Math.abs(st)>Math.abs(car.steer)?5:8));
   const hv=dmgHeavy(car.dmg),wet=W.wet||0,dry=car.fuel!=null&&car.fuel<=0;let top=spec.top/MPH*(1-0.20*hv);if(dry)top=Math.min(top,ms(25));const vt=top*1.02,slip=1-0.30*wet,a0=spec.a0*(1-0.22*hv);let a=0;car.brakeOn=false;car.simT=(car.simT||0)+dt;
   if(car.fuel!=null)car.fuel=Math.max(0,car.fuel-dt*(Math.abs(car.v)>0.3?0.00022:0.00004)-dt*gas*0.0010);   // about 13 minutes flat out; empty = slow (25 mph), never stopped
   if(hv>0.25&&car.v>4)car.steer=clamp(car.steer+car.dmg.pull*(hv-0.15)*0.045*Math.min(1,dt*8),-1,1);   // a bent car pulls a little to one side
@@ -236,7 +237,9 @@ function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfa
     if(brk>0.05&&car.v<0.3&&gas<0.05){car.revT+=dt;car.brakeOn=true;if(car.revT>=0.3){car.rev=true;car.revT=0;}}else car.revT=0;}
   // steering: lock falls with speed; lateral accel capped by grip (understeer push, never a spin)
   const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/spec.wb,amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
-  const yr=clamp(want,-cap,cap);car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);
+  let yr=clamp(want,-cap,cap);
+  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/spec.wb,cap*(0.92-0.22*clamp((m-25)/75,0,1)));yr=Math.sign(car.steer*car.v)*Math.pow(Math.abs(car.steer),1.15)*full;}   // half a turn of the wheel = a gentle bend, not all the grip at once
+car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);
   car.yaw=angWrap(car.yaw+car.yawRate*dt);
   const nx=car.x+Math.sin(car.yaw)*car.v*dt,nz=car.z+Math.cos(car.yaw)*car.v*dt;car.dist+=Math.hypot(nx-car.x,nz-car.z);car.x=nx;car.z=nz;
   const ev=collide(W,car,spec,dt);

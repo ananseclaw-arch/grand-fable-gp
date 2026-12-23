@@ -149,7 +149,7 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
     const tg=(id,v)=>{const e=$$(id);if(e)e.classList.toggle("on",!!v);};tg("rwKL",d<0);tg("rwKR",d>0);tg("rwKG",S.touch.gas);tg("rwKB",S.touch.brake);tg("rwRun",S.runHeld);};
   const hold=(el,set)=>{guard(el);on(el,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{el.setPointerCapture(ev.pointerId);}catch(e){}set.add(ev.pointerId);sync();});["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(el,t,ev=>{if(!set.has(ev.pointerId))return;set.delete(ev.pointerId);sync();}));};
   const zl=$$("rwL");guard(zl);const stick=$$("rwStick");
-  const steerDir=ev=>{const a=$$("rwKL").getBoundingClientRect(),b=$$("rwKR").getBoundingClientRect();const mid=(a.right+b.left)/2,dz=Math.max(5,(b.left-a.right)/2);const dx=ev.clientX-mid;return dx<-dz?-1:(dx>dz?1:0);};
+  const steerDir=ev=>{const a=$$("rwKL").getBoundingClientRect(),b=$$("rwKR").getBoundingClientRect();const mid=(a.right+b.left)/2,dz=Math.max(5,(b.left-a.right)/2);const dx=ev.clientX-mid,q=Math.abs(dx);if(q<=dz)return 0;return Math.sign(dx)*Math.min(1,0.45+0.55*(q-dz)/Math.max(30,b.width*0.75));};   // near the middle = gentle, outer edge = full; slide to ease it
   on(zl,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{zl.setPointerCapture(ev.pointerId);}catch(e){}
     if(S.mode==="walk"){S.stick={id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,x:0,y:0};stick.style.left=ev.clientX+"px";stick.style.top=ev.clientY+"px";stick.style.display="block";stick.firstChild.style.transform="";return;}
     ptr.steer.set(ev.pointerId,steerDir(ev));sync();});
