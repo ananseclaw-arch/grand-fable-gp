@@ -159,8 +159,8 @@ function buildSignals(S){const T=THREE,W=S.W,lo=S.lo,g=G(),gl=G(),pole=la("#3a3f
 function placeSignals(S){const G2=S.sig;if(!G2)return;const W=S.W;let dirty=false;
   for(const N of W.signals){const ph=RWS.sigPhase(W,N),k=ph.ns+ph.ew;if(G2.key[N.i]===k)continue;G2.key[N.i]=k;dirty=true;
     for(const H of G2.heads){if(H.node!==N.i)continue;const on=H.ns?ph.ns:ph.ew;
-      for(const i of H.slots){const c=G2.slots[i].c;G2.C.set(SIG_LIT[c]).convertSRGBToLinear();if(c!==on)G2.C.multiplyScalar(0.12);G2.mesh.setColorAt(i,G2.C);}}}
-  if(dirty)G2.mesh.instanceColor.needsUpdate=true;}
+      for(const i of H.slots){const c=G2.slots[i].c;G2.slots[i].lit=c===on;G2.C.set(SIG_LIT[c]).convertSRGBToLinear();if(c!==on)G2.C.multiplyScalar(0.12);G2.mesh.setColorAt(i,G2.C);}}}
+  if(dirty){G2.mesh.instanceColor.needsUpdate=true;G2.ver=(G2.ver||0)+1;}}
 
 /* ---------- Ring Road marker posts (job 1221-2159): close, evenly spaced objects are what make 250 mph look fast ---------- */
 function buildRingPosts(S){const T=THREE,W=S.W,P=RWS.ringLoop(W).P,hw=W.edges.find(e=>e.cls==="hwy").hw,g=G();
@@ -316,6 +316,61 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
     cam.lookAt(c.x+Math.sin(c.yaw)*4*back,c.y+cfg.look,c.z+Math.cos(c.yaw)*4*back);}
   const fov=60+20*sp;cam.fov+=(fov-cam.fov)*Math.min(1,dt*2);cam.updateProjectionMatrix();}
 
+/* ---------- light glow + top-speed edge blur (job 1223-0626, city only) ----------
+   The racer (gpFzInit / gpFxInit) draws into a texture and filters the whole screen. Measured here, that way added about 75% GPU time per frame
+   at iPad size, so the city gets a cheaper version: the scene is still drawn straight to the screen as before (same colours, anti-aliasing,
+   24-bit depth, tone mapping once), and
+   - glow = soft halos drawn IN the scene at the lit traffic lamps and round the sun (screen blend: bright things can't wash out; walls hide them);
+   - blur = only the left and right edge strips, laid over the picture from a copy of the last frames' strips (nothing is copied below 120 mph).
+   Switches: ?glow=0 / ?sblur=0 in the address, RW.setLook({glow,blur}) while running; Low quality = both off; stepDown() drops them first. */
+const FX={lamp:0.75,sun:1,from:120,full:250,len:0.05,mix:0.62,side:0.17};
+function fxFlag(n){try{return new URLSearchParams(location.search).get(n)!=="0";}catch(e){return true;}}
+function fxInit(S){S.fx={glow:!S.lo&&fxFlag("glow"),blur:!S.lo&&fxFlag("sblur"),k:0,w:0,h:0,o:null,ready:0,lost:false,drawn:false,halo:null,sun:null};}
+function fxGlowBuild(S){const T=S.T,F=S.fx,n=S.sig.slots.length,add={transparent:true,depthWrite:false,fog:false,toneMapped:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneMinusDstColorFactor,blendDst:T.OneFactor};
+  // lamps: one instanced draw; a halo faces the camera, sits just in front of its lamp and only shows from the lamp's front
+  const g=new T.InstancedBufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);g.instanceCount=n;
+  const P=new Float32Array(n*3),N=new Float32Array(n*2),C=F.col=new T.InstancedBufferAttribute(new Float32Array(n*3),3);S.sig.slots.forEach((q,i)=>{P.set([q.x,q.y,q.z],i*3);N.set([Math.sin(q.ry),Math.cos(q.ry)],i*2);});
+  g.setAttribute("aP",new T.InstancedBufferAttribute(P,3));g.setAttribute("aN",new T.InstancedBufferAttribute(N,2));g.setAttribute("aC",C);
+  const m=new T.ShaderMaterial(Object.assign({},add,{uniforms:{uK:{value:FX.lamp}},
+    vertexShader:"attribute vec3 aP;attribute vec2 aN;attribute vec3 aC;varying vec2 vQ;varying vec3 vC;void main(){vQ=position.xy;vec3 v=cameraPosition-aP;float d=length(v);v/=max(d,0.01);float f=smoothstep(0.1,0.4,dot(vec3(aN.x,0.0,aN.y),v))*(1.0-smoothstep(180.0,300.0,d));vC=aC*f;"+
+      "vec4 mv=viewMatrix*vec4(aP+v*0.45,1.0);mv.xy+=position.xy*max(0.75,d*0.011);gl_Position=(f<=0.0||aC.r+aC.g<=0.0)?vec4(2.0,2.0,2.0,1.0):projectionMatrix*mv;}",
+    fragmentShader:"uniform float uK;varying vec2 vQ;varying vec3 vC;void main(){float r=dot(vQ,vQ);float a=max(0.0,1.0-r);gl_FragColor=vec4(vC*(a*a*0.45+exp(-r*9.0)*0.55)*a*uK,1.0);}"}));
+  m.userData.lin=1;F.halo=new T.Mesh(g,m);F.halo.frustumCulled=false;F.halo.renderOrder=6;S.scene.add(F.halo);
+  const D=3400,sm=new T.ShaderMaterial(Object.assign({},add,{uniforms:{uK:{value:FX.sun}},vertexShader:"varying vec2 vQ;void main(){vQ=position.xy/"+(D*0.35).toFixed(1)+";vec4 mv=modelViewMatrix*vec4(0.0,0.0,0.0,1.0);mv.xy+=position.xy;gl_Position=projectionMatrix*mv;}",
+    fragmentShader:"uniform float uK;varying vec2 vQ;void main(){float r=dot(vQ,vQ)*0.09;gl_FragColor=vec4(vec3(1.0,0.90,0.70)*(exp(-r*900.0)*0.9+exp(-r*110.0)*0.42)*(1.0-smoothstep(0.03,0.088,r))*uK,1.0);}"}));
+  sm.userData.lin=1;F.sun=new T.Mesh(new T.PlaneGeometry(D*0.7,D*0.7),sm);F.sun.renderOrder=5;F.sunD=D;S.scene.add(F.sun);F.keys="";}
+function fxGlow(S){const F=S.fx;if(!F.glow||!S.sig){if(F.halo)F.halo.visible=F.sun.visible=false;return;}if(!F.halo)fxGlowBuild(S);F.halo.visible=F.sun.visible=true;
+  F.sun.position.copy(S.sunDir).multiplyScalar(F.sunD).add(S.cam.position);
+  if(S.sig.ver!==F.ver){F.ver=S.sig.ver;const A=F.col.array,c=new S.T.Color();S.sig.slots.forEach((q,i)=>{if(q.lit)c.set(SIG_LIT[q.c]).toArray(A,i*3);else A[i*3]=A[i*3+1]=A[i*3+2]=0;});F.col.needsUpdate=true;}}
+function fxBuild(S){const T=S.T,F=S.fx,w=FX.side*2,q=(a,b)=>[a,-1,0,b,-1,0,b,1,0,a,1,0];
+  // only two strips are ever drawn; their inner edge fades to nothing, so there is no visible border
+  const g=new T.BufferGeometry();g.setAttribute("position",new T.Float32BufferAttribute(q(-1,-1+w).concat(q(1-w,1)),3));g.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+  const m=new T.ShaderMaterial({depthTest:false,depthWrite:false,toneMapped:false,transparent:true,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    uniforms:{tCol:{value:null},uK:{value:0},uAsp:{value:1},uS:{value:[0,1,2,3].map(()=>new T.Vector3(0,0,0))}},vertexShader:"varying vec2 vUv;void main(){vUv=position.xy*0.5+0.5;gl_Position=vec4(position.xy,0.0,1.0);}",
+    fragmentShader:"uniform sampler2D tCol;uniform float uK;uniform float uAsp;uniform vec3 uS[4];varying vec2 vUv;void main(){vec2 d=vUv-vec2(0.5,0.52);float e=min(vUv.x,1.0-vUv.x)/"+FX.side.toFixed(3)+";float m=smoothstep(1.0,0.25,e);"+
+      "for(int i=0;i<4;i++)if(uS[i].z>0.0){vec2 q=vUv-uS[i].xy;q.x*=uAsp;m*=smoothstep(uS[i].z,uS[i].z*2.0,length(q));}"+
+      "float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));float L="+FX.len.toFixed(3)+"*uK*m;vec3 c=vec3(0.0);for(int i=0;i<5;i++)c+=texture2D(tCol,vUv+d*L*((float(i)+j)/5.0-0.5)).rgb;gl_FragColor=vec4(c*0.2,m*min(1.0,uK*2.5)*"+FX.mix.toFixed(2)+");}"});
+  const quad=new T.Mesh(g,m);quad.frustumCulled=false;const sc=new T.Scene();sc.add(quad);F.o={m,quad,sc,cam:new T.OrthographicCamera(-1,1,1,-1,0,1),tex:null,v:new T.Vector3()};F.w=F.h=0;}
+function fxSize(S,w,h){const T=S.T,F=S.fx,O=F.o;F.w=w;F.h=h;F.ready=0;if(O.tex)O.tex.dispose();
+  const t=O.tex=new T.DataTexture(null,w,h,T.RGBFormat);t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;S.renderer.initTexture(t);   // RGB: the canvas has no alpha, and GL refuses to copy RGB into RGBA
+  O.m.uniforms.tCol.value=t;O.m.uniforms.uAsp.value=w/h;}
+function fxDispose(S){const F=S&&S.fx,O=F&&F.o;if(!O)return;F.o=null;F.drawn=false;F.ready=0;O.m.dispose();O.quad.geometry.dispose();if(O.tex)O.tex.dispose();}
+/* how strong the edge blur is right now, 0..1: only while really driving forward above 120 mph with no map or sheet open */
+function fxBlurWant(S){if(!S.fx.blur||S.rm||S.mode!=="drive"||S.paused||S.mapOn||S.sheet||S.car.rev)return 0;return Math.max(0,Math.min(1,(S.car.v*2.237-FX.from)/(FX.full-FX.from)));}
+/* keep nearby traffic lights sharp: up to 4 soft holes in the blur, at the lamps' places on the screen */
+function fxSignals(S){const O=S.fx.o,U=O.m.uniforms.uS.value,c=S.car,near=[];if(S.sig)for(const H of S.sig.heads)for(let b=1;b<H.slots.length;b+=3){const s=S.sig.slots[H.slots[b]],dx=s.x-c.x,dz=s.z-c.z,d=dx*dx+dz*dz;if(d<150*150&&dx*Math.sin(c.yaw)+dz*Math.cos(c.yaw)>-4)near.push([d,s]);}
+  near.sort((a,b)=>a[0]-b[0]);let n=0;for(const[,s]of near){if(n>3)break;const v=O.v.set(s.x,s.y,s.z).applyMatrix4(S.cam.matrixWorldInverse),z=-v.z;if(z<1)continue;v.applyMatrix4(S.cam.projectionMatrix);if(Math.abs(v.x)>1.1||Math.abs(v.y)>1.1||Math.abs(v.x)<1-FX.side*2.5)continue;
+    U[n++].set((v.x+1)/2,(v.y+1)/2,1.3/(z*Math.tan(S.cam.fov*Math.PI/360)*2));}
+  while(n<4)U[n++].z=0;}
+function fxBlur(S,dt){const F=S.fx,r=S.renderer,want=fxBlurWant(S);F.k=want===0?0:Math.min(want,F.k+(want-F.k)*Math.min(1,dt*4)+1e-4);F.drawn=false;
+  if(F.lost||!F.k){F.ready=0;return;}
+  const gl=r.getContext(),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;if(!F.o)fxBuild(S);if(w!==F.w||h!==F.h)fxSize(S,w,h);const O=F.o,U=O.m.uniforms;
+  if(F.ready>1){U.uK.value=F.k;fxSignals(S);const ac=r.autoClear;r.autoClear=false;r.render(O.sc,O.cam);r.autoClear=ac;F.drawn=true;}
+  const sw=Math.min(w,Math.ceil(w*(FX.side+0.012)));r.state.activeTexture(gl.TEXTURE0);r.state.bindTexture(gl.TEXTURE_2D,r.properties.get(O.tex).__webglTexture);
+  const x=(F.side=!F.side)?0:w-sw;gl.copyTexSubImage2D(gl.TEXTURE_2D,0,x,0,x,0,sw,h);r.state.unbindTexture();F.ready++;}   // one side per frame, taking turns: half the copying
+RW.setLook=function(o){if(!S)return null;const F=S.fx;if(o){if("glow"in o)F.glow=!!o.glow&&!S.lo;if("blur"in o)F.blur=!!o.blur&&!S.lo;if(!F.blur){F.k=0;fxDispose(S);}}return{glow:F.glow,blur:F.blur,k:F.k,drawn:F.drawn,halos:!!(F.halo&&F.halo.visible),low:S.lo,dropped:!!F.dropped};};
+RW.FX=FX;
+
 /* ---------- start / stop ---------- */
 RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=readRw(),lo=low();
   S={T,lo,t:0,frame:0,mode:"drive",camMode:"chase",errors:[],dist:{},inp:{steer:0,gas:0,brake:0},hook:null,keys:new Set(),pedHits:0,walkerHits:0,fpsN:0,fpsT:0,fps:0,step:0,hist:[],blend:0,shake:0,rm:matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -325,6 +380,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   S.cv=document.getElementById("rwC");
   const r=new T.WebGLRenderer({canvas:S.cv,antialias:!lo,powerPreference:"high-performance"});S.renderer=r;S.pr=Math.min(window.devicePixelRatio||1,lo?1.25:2);r.setPixelRatio(S.pr);r.setSize(innerWidth,innerHeight,false);
   r.outputEncoding=T.sRGBEncoding;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;if(!lo){r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;}
+  fxInit(S);
   const sc=new T.Scene();S.scene=sc;sc.fog=new T.Fog(lin(LOOK.fog),lo?380:520,lo?1900:2700);
   const cam=new T.PerspectiveCamera(60,innerWidth/innerHeight,0.3,4200);S.cam=cam;
   S.sky=buildSky(T,sc);S.env=buildEnv(T,r);
@@ -346,6 +402,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   const on=(t,ev,f,o)=>{t.addEventListener(ev,f,o);S.listeners.push([t,ev,f,o]);};S.on=on;
   on(window,"resize",()=>{if(!S)return;r.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();});
   const block=e=>{if(e.cancelable&&!(e.target&&e.target.closest&&e.target.closest(".rw-sheet-scroll")))e.preventDefault();};on(document,"touchmove",block,{passive:false});on(document,"gesturestart",block,{passive:false});
+  on(S.cv,"webglcontextlost",()=>{if(S)S.fx.lost=true;});on(S.cv,"webglcontextrestored",()=>{if(!S)return;S.fx.o=null;S.fx.ready=0;S.fx.lost=false;});   // the blur texture is rebuilt on the next frame
   on(window,"keydown",e=>{if(!S)return;const k=e.key.toLowerCase();if(RWUI.onKey(S,k,e))return;S.keys.add(k);if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(k))e.preventDefault();});
   on(window,"keyup",e=>{if(S)S.keys.delete(e.key.toLowerCase());});
   on(document,"visibilitychange",()=>{if(!S)return;if(document.hidden){GPA.stopEngine();}else if(S.mode==="drive"){GPA.startEngine();}S.last=null;});
@@ -359,6 +416,7 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   try{GPA.stopEngine();}catch(e){}
   try{RWUI.unbind&&RWUI.unbind(s);}catch(e){}
   try{Object.values(s.dist).forEach(d=>{if(d.group){disposeObj(d.group);}});disposeObj(s.scene);}catch(e){}
+  try{fxDispose(s);}catch(e){}
   try{if(s.env)s.env.dispose();}catch(e){}
   try{s.renderer.dispose();s.renderer.forceContextLoss();}catch(e){}
   document.body.classList.remove("rw-on");S=null;RW.S=null;};
@@ -383,13 +441,13 @@ function tick(S,dt,now){S.t+=dt;const W=S.W;
   if(S.sun.castShadow){const sx=Math.round(fx/4)*4,sz=Math.round(fz/4)*4;S.sun.position.set(sx+S.sunDir.x*300,S.sunDir.y*300,sz+S.sunDir.z*300);S.sun.target.position.set(sx,0,sz);S.sun.target.updateMatrixWorld();}
   if(S.water&&S.mt.water)S.mt.water.color.setRGB(0.058+0.01*Math.sin(S.t*0.7),0.16,0.27);
   camUpdate(S,dt||0.016);S.sky.position.copy(S.cam.position);
-  S.renderer.render(S.scene,S.cam);
-  // fps + auto step-down (like gpFrame): < 45 fps for 4 s -> pixel ratio down, then shadows off, then smaller pools
+  fxGlow(S);S.renderer.render(S.scene,S.cam);const inf=S.renderer.info.render;S.calls=inf.calls;S.tris=inf.triangles;fxBlur(S,dt);
+  // fps + auto step-down (like gpFrame): < 45 fps for 4 s -> glow + edge blur off, then pixel ratio down, then shadows off, then smaller pools
   S.fpsN++;S.fpsT+=dt;if(S.fpsT>=1){S.fps=S.fpsN/S.fpsT;S.hist.push(S.fps);if(S.hist.length>30)S.hist.shift();S.fpsN=0;S.fpsT=0;
     if(S.fps<45&&S.t>6){S.slow=(S.slow||0)+1;if(S.slow>=4){S.slow=0;stepDown(S);}}else S.slow=0;}
-  const inf=S.renderer.info.render;S.calls=inf.calls;S.tris=inf.triangles;
   RWUI.frame(S,dt);}
-function stepDown(S){if(S.pr>1){S.pr=Math.max(1,S.pr-0.25);S.renderer.setPixelRatio(S.pr);S.renderer.setSize(innerWidth,innerHeight,false);S.stepped=(S.stepped||[]).concat("pr "+S.pr);return;}
+function stepDown(S){if(S.fx.glow||S.fx.blur){S.fx.glow=S.fx.blur=false;S.fx.dropped=true;S.fx.k=0;fxDispose(S);S.stepped=(S.stepped||[]).concat("glow + blur off");return;}
+  if(S.pr>1){S.pr=Math.max(1,S.pr-0.25);S.renderer.setPixelRatio(S.pr);S.renderer.setSize(innerWidth,innerHeight,false);S.stepped=(S.stepped||[]).concat("pr "+S.pr);return;}
   if(S.renderer.shadowMap.enabled){S.renderer.shadowMap.enabled=false;S.sun.castShadow=false;S.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});S.stepped=(S.stepped||[]).concat("shadows off");return;}
   if(S.TR.n>16){S.TR.n=16;S.PD.n=6;S.stepped=(S.stepped||[]).concat("pools low");}}
 function simStep(S,dt){const W=S.W;
@@ -434,7 +492,7 @@ function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
   get signalAhead(){return S&&S.sigAhead||null;},get ringPosts(){return S?S.ringPosts:0;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
   sigSlots(node,ns){if(!S||!S.sig)return[];const out=[];S.sig.heads.forEach(H=>{if(H.node===node&&H.ns===ns)H.slots.forEach(i=>{const s=S.sig.slots[i];out.push({c:s.c,x:s.x,y:s.y,z:s.z});});});return out;},
-  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get furn(){return S?S.furnCount:0;},
+  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get look(){return RW.setLook();},stepDown(){if(S)stepDown(S);},resume(){if(S){cancelAnimationFrame(S.raf);S.last=null;S.raf=requestAnimationFrame(frame);}},draw(dt){if(S){fxGlow(S);S.renderer.render(S.scene,S.cam);fxBlur(S,dt||0);}},get furn(){return S?S.furnCount:0;},
   input(o){if(S)S.hook=o?Object.assign({},o):null;},walkInput(o){if(S)S.walkHook=o||null;},teleport(w){return RW.teleport(w);},pause(b){if(S)S.paused=!!b;},
   stepSim(n,dt){if(!S)return;for(let i=0;i<n;i++)simStep(S,dt||1/60);},trafficDebug(){if(!S)return[];return S.TR.cars.map(c=>{const p=RWS.pathAt(c.piece.path,c.s);return{id:c.id,type:c.type,mph:c.v*2.237,lat:Math.hypot(p.x-c.lx,p.z-c.lz)+Math.abs(c.off||0),x:c.x,z:c.z,yaw:c.yaw,len:c.len,w:c.w,hwy:c.piece.cls==="hwy",brake:c.brake};});},
   trafficMin(){if(!S)return null;return{spawn:S.TR.spawnLog.slice(-50)};},getOut(){return RW.getOut();},getIn(){return RW.getIn();},switchCar(id){return RW.switchCar(id);},S:()=>S};}
