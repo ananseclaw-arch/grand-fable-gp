@@ -19,8 +19,8 @@ float dmH(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return 
 float dmN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(dmH(i),dmH(i+vec2(1.0,0.0)),f.x),mix(dmH(i+vec2(0.0,1.0)),dmH(i+vec2(1.0,1.0)),f.x),f.y);}
 float dmS;
 `;
-const SCUFF=`dmS=0.0;if(uDN>0.5){float dd=0.0,u=vDP.z+vDP.x*0.8,str=dmN(vec2(u*1.7+3.0,vDP.y*62.0))*0.62+dmN(vec2(u*5.0,vDP.y*150.0))*0.38,bl=dmN(vec2(vDP.x*13.0+vDP.y*9.0,vDP.z*13.0));
-  for(int i=0;i<${NH};i++){vec4 h=uDH[i];if(h.w<=0.0)continue;vec3 q=vDP-h.xyz;q.y*=0.85;float R=0.42+0.85*h.w,w=1.0-smoothstep(R*0.30,R,length(q)+0.22*(bl-0.5));dmS=max(dmS,w*smoothstep(0.55-0.27*min(1.0,h.w*1.4),0.68-0.10*min(1.0,h.w),mix(str,bl,0.25*h.w)));dd=max(dd,w*h.w);}
+const SCUFF=`dmS=0.0;if(uDN>0.5){float dd=0.0,u=vDP.z+vDP.x*0.8,str=dmN(vec2(u*1.7+3.0,vDP.y*62.0))*0.62+dmN(vec2(u*5.0,vDP.y*150.0))*0.38,bl=dmN(vec2(vDP.x*13.0+vDP.y*9.0,vDP.z*13.0));str=max(str,(dmN(vec2(vDP.x*44.0,vDP.z*2.4))*0.6+dmN(vec2(vDP.x*17.0,vDP.z*5.0+7.0))*0.4)*1.06*(1.0-smoothstep(0.30,0.42,vDP.y)));
+  for(int i=0;i<${NH};i++){vec4 h=uDH[i];if(h.w<=0.0)continue;vec3 q=vDP-h.xyz;q.y*=0.85;float R=0.50+0.77*h.w,w=1.0-smoothstep(R*0.30,R,length(q)+0.22*(bl-0.5));dmS=max(dmS,w*smoothstep(0.49-0.21*min(1.0,h.w*1.4),0.68-0.10*min(1.0,h.w),mix(str,bl,0.25*h.w)));dd=max(dd,w*h.w);}
   vec3 bare=mix(vec3(0.045),vec3(0.36,0.37,0.38),step(0.42,dmN(vec2(u*9.0,vDP.y*40.0))));diffuseColor.rgb*=1.0-0.42*dd*(0.5+0.5*bl);diffuseColor.rgb=mix(diffuseColor.rgb,bare,dmS*0.88);}
 `;
 const CRACK=`dmS=0.0;if(uDG.w>0.0){vec3 q=vDP-uDG.xyz;vec2 c=vec2(q.x+q.z*0.35,q.y*1.2+q.z*0.55);float r=length(c),a=atan(c.y,c.x)*2.387+0.35*dmN(c*4.0),k=floor(a),R=(0.35+0.75*uDG.w)*(0.55+0.6*dmH(vec2(k,3.0))),wd=0.0024+0.0016*uDG.w;
@@ -75,7 +75,7 @@ function bend(S){const m=S.cm,D=S.car.dmg,T=THREE,P=parts(m),lv=RWS.dmgLevel(D),
         let qx=Ay*Bz-Az*By,qy=Az*Bx-Ax*Bz,qz=Ax*By-Ay*Bx;const ql=Math.hypot(qx,qy,qz)||1;qx/=ql;qy/=ql;qz/=ql;const lx=iv[0]*qx+iv[4]*qy+iv[8]*qz,ly=iv[1]*qx+iv[5]*qy+iv[9]*qz,lz=iv[2]*qx+iv[6]*qy+iv[10]*qz,ll=Math.hypot(lx,ly,lz)||1;N.setXYZ(i,lx/ll,ly/ll,lz/ll);}}
     if(!hit){g.dispose();continue;}g.computeBoundingSphere();p.g1=g;p.o.geometry=g;}
   // marks
-  const U=S.DU;U.uDN.value=lv?1:0;for(let i=0;i<NH;i++){const h=D.hits[i];if(h){const t=h.s>=0.3?0.10:0;U.uDH.value[i].set(h.x+h.nx*t,0.52,h.z+h.nz*t,Math.min(1,h.s));}else U.uDH.value[i].w=0;}
+  const U=S.DU;U.uDN.value=lv?1:0;for(let i=0;i<NH;i++){const h=D.hits[i];if(h){const t=h.s>=0.3?0.10:0;U.uDH.value[i].set(h.x+h.nx*t,GP_GLB[m.carId]&&GP_GLB[m.carId].fo&&Math.abs(h.z)>1.4?0.24:0.52,h.z+h.nz*t,Math.min(1,h.s));}else U.uDH.value[i].w=0;}
   // cracked window: the pane nearest to the hardest dent
   U.uDG.value.w=0;let H0=null;for(const h of D.hits)if(h.s>=0.35&&(!H0||h.s>H0.s))H0=h;if(H0){let bd=2.9,b=null;for(const p of P){if(p.o.userData.gpPart!=="glass")continue;const A=p.o.geometry.attributes.position,v=new T.Vector3();for(let i=0;i<A.count;i++){v.set(A.getX(i),A.getY(i),A.getZ(i)).applyMatrix4(p.M);if(v.y<0.72)continue;const d=Math.hypot(v.x-H0.x*0.8,(v.y-0.95)*1.5,v.z-H0.z);if(d<bd){bd=d;b=v.clone();}}}if(b){U.uDG.value.set(b.x,b.y,b.z,clamp((H0.s-0.2)*1.1,0.2,1));}}
   m.lampOff={f:D.hits.some(h=>h.s>0.33&&h.nz<-0.5&&h.x>-0.25),g:D.hits.some(h=>h.s>0.33&&h.nz<-0.5&&h.x<0.25)};m.dead=s=>D.hits.some(h=>h.s>0.33&&Math.hypot(h.x-s.position.x,h.z-s.position.z)<0.8);
