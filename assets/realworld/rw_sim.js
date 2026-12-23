@@ -1,6 +1,6 @@
 /* rw_sim.js - Grand Fable GP "Real World" (job 1220-1212): the pure simulation. NO THREE, NO DOM.
    World from RW_MAP (rw_map.js): road graph + lane paths, statics + spatial hash, heights/surfaces, the driving model,
-   collisions (soft bumps, no damage), traffic, pedestrians (never hittable), the walker, routing.
+   collisions (solid things stop the car, dents build up, always drivable), traffic, pedestrians (never hittable), the walker, routing.
    Exposes RWS on window and module.exports so Node tests (test_gp_realworld.js) run this exact code.
    Units: metres, seconds, m/s. x east, z south, yaw: heading vector = (sin yaw, cos yaw). Never Math.random here (RWS.rng). */
 (function(G){
@@ -104,7 +104,7 @@ function world(M,opt){opt=opt||{};
         const tx=p.x+nx*(E.hw+0.9),tz=p.z+nz*(E.hw+0.9);if(inWaterXZ(W,tx,tz)||onBridge(tx,tz))continue;
         W.furn.push({k:"tree",x:tx,z:tz,yaw,d:E.d,s:0.8+fr()*0.5});addCirc(tx,tz,0.45,"tree");
         const ls=s+step/2;if(ls<sB){const q=pathAt(E.path,ls),lx=q.x-q.dz*side*(E.hw+0.5),lz=q.z+q.dx*side*(E.hw+0.5);if(!onBridge(lx,lz)&&!inWaterXZ(W,lx,lz)){W.furn.push({k:"lamp",x:lx,z:lz,yaw:Math.atan2(-q.dz*side,q.dx*side)+Math.PI,d:E.d});addCirc(lx,lz,0.22,"pole");}}
-        if((E.d==="downtown"||E.d==="midtown")&&k%3===1){const bx=p.x+nx*(E.hw+E.sw-0.7),bz=p.z+nz*(E.hw+E.sw-0.7);if(!onBridge(bx,bz)&&!blockedAt(W,bx,bz,1.0)){W.furn.push({k:fr()<0.5?"bench":"bin",x:bx,z:bz,yaw:Math.atan2(nx,nz),d:E.d});addCirc(bx,bz,0.5,"prop");}}}});});
+        if((E.d==="downtown"||E.d==="midtown")&&k%3===1){const bx=p.x+nx*(E.hw+E.sw-0.7),bz=p.z+nz*(E.hw+E.sw-0.7);if(!onBridge(bx,bz)&&!blockedAt(W,bx,bz,1.0)){const bf={k:fr()<0.5?"bench":"bin",x:bx,z:bz,yaw:Math.atan2(nx,nz),d:E.d};W.furn.push(bf);const bo=addCirc(bx,bz,0.5,"prop");if(bf.k==="bin")bo.soft=bf;}}}});});
   // park trees (not on Kora Avenue, not in the lake)
   for(let i=0;i<260;i++){const x=W.park[0]+8+fr()*(W.park[2]-W.park[0]-16),z=W.park[1]+8+fr()*(W.park[3]-W.park[1]-16);if(Math.abs(x)<16||inWaterXZ(W,x,z)||lakeD(W,x,z)<14||Math.hypot(x+60,z+560)<14||Math.hypot(x-200,z+800)<16)continue;if(blockedAt(W,x,z,2))continue;W.furn.push({k:"tree",x,z,yaw:fr()*6.28,d:"park",s:0.9+fr()*0.9});addCirc(x,z,0.5,"tree");}
   // ring-side tree line (outside the ring, visual edge of the world) - no colliders needed (behind the wall)
@@ -118,6 +118,7 @@ function world(M,opt){opt=opt||{};
     const se=sb[N.i+":"+E.i]+0.3;
     W.sigHeads.push({node:N.i,e:E.i,ns:Math.abs(d[1])>Math.abs(d[0]),px,pz,hx:N.x-d[0]*back+r[0]*arm,hz:N.z-d[1]*back+r[1]*arm,fx:d[0],fz:d[1],rx:r[0],rz:r[1],
       stop:{x:N.x+d[0]*se,z:N.z+d[1]*se,hw:E.hw,med:E.med}});addCirc(px,pz,0.22,"pole");});});
+  if(opt.life!==false)lifeWorld(W);
   W.sideH=new Hash(64);W.side.forEach(S=>{S.path.pts.forEach(p=>W.sideH.add(S,p[0],p[1],p[0],p[1]));});
   W.rpois=M.pois;
   return W;}
@@ -147,28 +148,70 @@ function penCircle(o,x,z,r){   // -> {nx,nz,d} push vector for a circle at (x,z)
   if(d>=r)return null;let nx,nz,pd;
   if(d>1e-6){nx=dx/d;nz=dz/d;pd=r-d;}else{const px=o.hx-Math.abs(lx),pz=o.hz-Math.abs(lz);if(px<pz){nx=Math.sign(lx)||1;nz=0;pd=px+r;}else{nx=0;nz=Math.sign(lz)||1;pd=pz+r;}}
   return{nx:nx*o.c+nz*o.s,nz:-nx*o.s+nz*o.c,d:pd};}
-function circlesOf(car,spec){const f=[Math.sin(car.yaw),Math.cos(car.yaw)],r=spec.w/2,o=Math.max(0,spec.len/2-r);return[[car.x+f[0]*o,car.z+f[1]*o,r],[car.x,car.z,r],[car.x-f[0]*o,car.z-f[1]*o,r]];}
-function pushOut(W,x,z,r,acc){const a=W.sh.query(x-r-0.5,z-r-0.5,x+r+0.5,z+r+0.5,[],++QS);let px=0,pz=0,hit=null;
-  for(let it=0;it<3;it++){let any=false;for(const o of a){const p=penCircle(o,x+px,z+pz,r);if(p){px+=p.nx*p.d;pz+=p.nz*p.d;any=true;hit=p;if(acc)acc.push(o);}}if(!any)break;}return{px,pz,hit};}
+function circlesOf(car,spec){const f=[Math.sin(car.yaw),Math.cos(car.yaw)],r=spec.w/2,o=Math.max(0,spec.len/2-r),D=car.dmg,a=o-(D?D.crF:0),b=o-(D?D.crB:0);return[[car.x+f[0]*a,car.z+f[1]*a,r],[car.x,car.z,r],[car.x-f[0]*b,car.z-f[1]*b,r]];}
+function pushOut(W,x,z,r,acc,car){const a=W.sh.query(x-r-0.5,z-r-0.5,x+r+0.5,z+r+0.5,[],++QS);let px=0,pz=0,hit=null;
+  for(let it=0;it<3;it++){let any=false;for(const o of a){if(o.soft&&(car||o.soft.kd))continue;const p=penCircle(o,x+px,z+pz,r);if(p){px+=p.nx*p.d;pz+=p.nz*p.d;any=true;hit=p;if(acc)acc.push(o);}}if(!any)break;}return{px,pz,hit};}
 function wallPush(W,x,z,r){const w=W.wall;let px=0,pz=0;if(x-r<w[0])px=w[0]-(x-r);if(x+r>w[2])px=w[2]-(x+r);if(z-r<w[1])pz=w[1]-(z-r);if(z+r>w[3])pz=w[3]-(z+r);return{px,pz};}
-/* the car's body vs the world: push out, soft speed loss (<= 35% per hit), deflect the heading toward the wall tangent. Cars never break. */
-function collide(W,car,spec,dt){const cs=circlesOf(car,spec);let tx=0,tz=0,nn=null;
-  for(const c of cs){const hitL=[];const p=pushOut(W,c[0]+tx,c[1]+tz,c[2],hitL);if(hitL.length){const o=hitL[0];car.hitObj=o.tag+"@"+(o.t?o.x.toFixed(0)+","+o.z.toFixed(0):o.cx.toFixed(0)+","+o.cz.toFixed(0));}const w=wallPush(W,c[0]+tx+p.px,c[1]+tz+p.pz,c[2]);const dx=p.px+w.px,dz=p.pz+w.pz;if(dx||dz){tx+=dx;tz+=dz;const L=Math.hypot(dx,dz);nn=[dx/L,dz/L];}}
+/* ---------- damage (job 1223-0935): how hard the car went INTO the thing (mph along the surface normal) decides the mark ---------- */
+const CRASH={light:4,med:18,hard:55};   // scuff | dent, cracked lamp or glass, loose bumper | crumpled panel, smoke
+function crashLevel(m){return m<CRASH.light?0:m<CRASH.med?1:m<CRASH.hard?2:3;}
+function newDamage(){return{f:0,b:0,l:0,r:0,hits:[],n:0,ver:0,pull:0,crF:0,crB:0};}
+function dmgLevel(D){if(!D)return 0;const m=Math.max(D.f,D.b,D.l,D.r);return m<=0?0:m<0.3?1:m<0.75?2:3;}
+function dmgHeavy(D){return D?clamp((D.f+D.b+D.l+D.r-0.6)/1.2,0,1):0;}   // 0..1: how much slower the car gets
+/* px,pz = world contact point, nx,nz = world push direction (away from the thing) */
+function addDamage(car,px,pz,nx,nz,imp,kind){const lv=crashLevel(imp);if(!lv)return 0;const D=car.dmg||(car.dmg=newDamage()),s=Math.sin(car.yaw),c=Math.cos(car.yaw),dx=px-car.x,dz=pz-car.z;
+  const x=dx*c-dz*s,z=dx*s+dz*c,lx=nx*c-nz*s,lz=nx*s+nz*c,side=Math.abs(lz)>=Math.abs(lx)?(lz<0?"f":"b"):(lx<0?"l":"r");
+  const sev=lv===1?0.10+0.10*(imp-CRASH.light)/(CRASH.med-CRASH.light):lv===2?0.36+0.26*(imp-CRASH.med)/(CRASH.hard-CRASH.med):0.80+0.20*Math.min(1,(imp-CRASH.hard)/70);
+  D[side]=Math.min(1,D[side]+sev);let near=null,nd=1e9;for(const h of D.hits){const d=Math.hypot(h.x-x,h.z-z);if(d<nd){nd=d;near=h;}}
+  if(near&&(nd<0.5||D.hits.length>=6)){near.s=Math.min(1,near.s+sev);near.nx=lx;near.nz=lz;if(kind==="tree"||kind==="pole")near.k=kind;}else D.hits.push({x,z,nx:lx,nz:lz,s:sev,k:kind||"wall"});
+  if(D[side]>0.5&&Math.abs(x)>0.12)D.pull=Math.sign(x);else if(!D.pull)D.pull=x<0?-1:1;
+  D.crF=Math.max(0,D.f-0.5)*0.6;D.crB=Math.max(0,D.b-0.5)*0.4;D.n++;D.ver++;car.lastCrash={lv,imp,side,t:car.simT||0};return lv;}
+function repairCar(car){const v=car.dmg?car.dmg.ver:0;car.dmg=newDamage();car.dmg.ver=v+1;}
+function emit(W,e){const a=W.ev||(W.ev=[]);if(a.length<40)a.push(e);}
+/* the car's body vs the world. Going into something solid STOPS the car and it stays stopped until the driver backs out (car.pin, for the hint).
+   A shallow touch (under 30 degrees) scrapes along: small speed loss, heading eased toward the wall. The car can always still drive. */
+const HEAD_ON=0.5;
+function collide(W,car,spec,dt){const cs=circlesOf(car,spec),f=[Math.sin(car.yaw),Math.cos(car.yaw)],dir=car.v>=0?1:-1;let tx=0,tz=0,B=null;
+  for(const c of cs){const hitL=[];const p=pushOut(W,c[0]+tx,c[1]+tz,c[2],hitL,car);if(hitL.length){const o=hitL[0];car.hitObj=o.tag+"@"+(o.t?o.x.toFixed(0)+","+o.z.toFixed(0):o.cx.toFixed(0)+","+o.cz.toFixed(0));}const w=wallPush(W,c[0]+tx+p.px,c[1]+tz+p.pz,c[2]);const dx=p.px+w.px,dz=p.pz+w.pz;
+    if(dx||dz){tx+=dx;tz+=dz;const L=Math.hypot(dx,dz),n=[dx/L,dz/L],into=-(f[0]*n[0]+f[1]*n[1])*dir;if(!B||into>B.into)B={n,into,o:hitL[0]||null,px:c[0]+tx-n[0]*c[2],pz:c[1]+tz-n[1]*c[2]};}}
   car.hitCool=Math.max(0,(car.hitCool||0)-dt);
-  if(!nn)return 0;
-  car.x+=tx;car.z+=tz;
-  const f=[Math.sin(car.yaw),Math.cos(car.yaw)],vx=f[0]*car.v,vz=f[1]*car.v,vn=vx*nn[0]+vz*nn[1];
+  if(car.pin&&Math.hypot(car.x-car.pin.x,car.z-car.pin.z)>0.9)car.pin=null;
+  if(!B)return 0;
+  car.x+=tx;car.z+=tz;const nn=B.n;
+  const vx=f[0]*car.v,vz=f[1]*car.v,vn=vx*nn[0]+vz*nn[1];
   if(vn>=0)return 0;   // already moving away
-  const tgx=vx-vn*nn[0],tgz=vz-vn*nn[1],tl=Math.hypot(tgx,tgz),sp=Math.abs(car.v);let ev=0;
-  if(car.hitCool<=0){car.hitWhat="static";const keep=Math.max(0.65,Math.min(1,tl/Math.max(1e-6,sp)*0.9));car.v*=keep;car.hitCool=0.25;car.bumps=(car.bumps||0)+1;car.lastHit={sp:sp,keep,t:W.t};ev=sp;}
+  const sp=Math.abs(car.v),imp=-vn*MPH,tag=B.o?B.o.tag:"wall";
+  if(-vn/sp>HEAD_ON){   // head-on: a dead stop, no bounce, no sliding round
+    const fresh=!car.pin||car.pin.dir!==dir;
+    if(imp>=CRASH.light){const c0=car.dmg?car.dmg.crF:0,b0=car.dmg?car.dmg.crB:0,lv=addDamage(car,B.px,B.pz,nn[0],nn[1],imp,tag);car.x+=f[0]*(car.dmg.crF-c0-(car.dmg.crB-b0));car.z+=f[1]*(car.dmg.crF-c0-(car.dmg.crB-b0));
+      emit(W,{k:"crash",lv,imp,tag,x:B.px,z:B.pz,nx:nn[0],nz:nn[1]});if(B.o&&B.o.pk){B.o.pk.dv=Math.min(0.99,(B.o.pk.dv||0)+0.25*lv);B.o.pk.dz=sideOf(B.o.pk,B.px,B.pz);}}
+    car.v=0;car.yawRate=0;car.hitWhat="static";
+    if(fresh){car.pin={x:car.x,z:car.z,dir,tag,t:0};car.bumps=(car.bumps||0)+1;car.lastHit={sp,keep:0,t:W.t,stop:true};}else{car.pin.x=car.x;car.pin.z=car.z;}
+    return fresh?sp:0;}
+  let ev=0;const tgx=vx-vn*nn[0],tgz=vz-vn*nn[1],tl=Math.hypot(tgx,tgz);
+  if(car.hitCool<=0){car.hitWhat="static";const keep=Math.max(0.65,Math.min(1,tl/Math.max(1e-6,sp)*0.9));car.v*=keep;car.hitCool=0.25;car.bumps=(car.bumps||0)+1;car.lastHit={sp:sp,keep,t:W.t};ev=sp;
+    if(imp>=CRASH.light){const lv=addDamage(car,B.px,B.pz,nn[0],nn[1],imp,tag);emit(W,{k:"scrape",lv,imp,tag,x:B.px,z:B.pz,nx:nn[0],nz:nn[1]});if(B.o&&B.o.pk){B.o.pk.dv=Math.min(0.99,(B.o.pk.dv||0)+0.2*lv);B.o.pk.dz=sideOf(B.o.pk,B.px,B.pz);}}}
   // turn toward the tangent so the car slides along instead of re-hitting (reverse: keep heading)
-  if(car.v>0.5){let ta=tl>0.3?Math.atan2(tgx,tgz):Math.atan2(-nn[1],nn[0])*0+car.yaw+(((f[0]*nn[1]-f[1]*nn[0])>0)?-0.5:0.5);const da=angWrap(ta-car.yaw);car.yaw+=da*0.5;car.yawRate=0;}
+  if(car.v>0.5&&tl>0.3){const da=angWrap(Math.atan2(tgx,tgz)-car.yaw);car.yaw+=da*0.5;car.yawRate=0;}
   return ev;}
+/* which side of a traffic / parked car was touched: 1 front, 2 back, 3 left, 4 right */
+function sideOf(c,x,z){const s=Math.sin(c.yaw),o=Math.cos(c.yaw),dx=x-c.x,dz=z-c.z,lf=(dx*s+dz*o)/((c.len||4.6)/2),ll=(dx*o-dz*s)/((c.w||1.8)/2);return Math.abs(lf)>=Math.abs(ll)?(lf>0?1:2):(ll>0?3:4);}
+/* small things (bins, cones, small signs, meters...) fall over instead of stopping the car */
+function addSoft(W,f,r){f.kr=r;W.softs.push(f);W.fh.add(f,f.x-r,f.z-r,f.x+r,f.z+r);return f;}
+function knock(W,car,spec){if(!W.fh||Math.abs(car.v)<0.6)return 0;const R=spec.len/2+1;let n=0;for(const f of W.fh.query(car.x-R,car.z-R,car.x+R,car.z+R,[],++QS)){if(f.kd)continue;if(boxDist(car.x,car.z,car.yaw,spec.len/2,spec.w/2,f.x,f.z)>=f.kr)continue;
+    const s=Math.sin(car.yaw),c=Math.cos(car.yaw),dx=f.x-car.x,dz=f.z-car.z,ll=dx*c-dz*s,v=car.v,sp=Math.min(13,Math.abs(v)*0.62+1.2)*Math.sign(v),out=clamp(ll/(spec.w/2),-1,1)*Math.min(5,1+Math.abs(v)*0.22);
+    f.kd={x:f.x,z:f.z,y:0,vx:s*sp+c*out,vz:c*sp-s*out,vy:Math.min(4.2,0.8+Math.abs(v)*0.13),a:0,va:4+Math.abs(v)*0.12,dir:0,t:0,on:true};f.kd.dir=Math.atan2(f.kd.vx,f.kd.vz);W.knocked.push(f);W.knockV=(W.knockV||0)+1;n++;car.v*=0.97;emit(W,{k:"knock",kind:f.k,x:f.x,z:f.z,v:Math.abs(v)});
+    if(W.knocked.length>60){const o=W.knocked.shift();o.kd=null;}}
+  return n;}
+function knockStep(W,dt,px,pz){if(!W.knocked)return;for(let i=W.knocked.length-1;i>=0;i--){const f=W.knocked[i],k=f.kd;k.t+=dt;if(k.on){k.x+=k.vx*dt;k.z+=k.vz*dt;k.y+=k.vy*dt;k.vy-=GRAV*dt;const o=pushOut(W,k.x,k.z,0.2);k.x+=o.px;k.z+=o.pz;if(o.px||o.pz){k.vx*=0.3;k.vz*=0.3;}
+      k.a=Math.min(Math.PI/2,k.a+k.va*dt);if(k.y<=0){k.y=0;if(k.vy<-1.2)k.vy*=-0.3;else k.vy=0;const g=Math.max(0,1-dt*3.2);k.vx*=g;k.vz*=g;}
+      if(k.a>=Math.PI/2&&k.y===0&&Math.hypot(k.vx,k.vz)<0.12){k.on=false;W.knockV++;}}
+    else if(k.t>40&&Math.hypot(k.x-px,k.z-pz)>90&&Math.hypot(f.x-px,f.z-pz)>90){f.kd=null;W.knocked.splice(i,1);W.knockV++;}}}   // tidied up while nobody is looking
 
 /* ---------- the driving model (arcade bicycle, fixed 120 Hz sub-steps) ---------- */
 function steerLock(m){return m<20?1:Math.max(0.12,1-0.88*Math.pow((m-20)/180,0.7));}
 function gripG(m){return m<25?1.45:m>70?1.05:1.45-0.4*(m-25)/45;}
-function newCar(id,x,z,yaw){return{id,x,z,yaw,v:0,steer:0,yawRate:0,rev:false,revT:0,gear:1,rf:0,y:0,pitch:0,stuckT:0,stuck:false,hitCool:0,bumps:0,surf:"road",latA:0,brakeOn:false,dist:0,maxMph:0};}
+function newCar(id,x,z,yaw){return{id,x,z,yaw,v:0,steer:0,yawRate:0,rev:false,revT:0,gear:1,rf:0,y:0,pitch:0,stuckT:0,stuck:false,hitCool:0,bumps:0,surf:"road",latA:0,brakeOn:false,dist:0,maxMph:0,dmg:newDamage(),fuel:1,pin:null,trapT:0};}
 function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;let ev=0;car.acc=(car.acc||0)+dt;
   while(car.acc>=H){car.acc-=H;ev=Math.max(ev,carSub(W,car,spec,inp,H));}
   // height + pitch from the front/rear axle
@@ -177,26 +220,30 @@ function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;l
 function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfaceAt(W,car.x,car.z),g=surf==="grass"?0.7:1;car.surf=surf;
   const gas=clamp(inp.gas||0,0,1),brk=clamp(inp.brake||0,0,1),st=clamp(inp.steer||0,-1,1);
   car.steer+=(st-car.steer)*Math.min(1,dt*(Math.abs(st)>Math.abs(car.steer)?5:8));
-  const top=spec.top/MPH,vt=top*1.02;let a=0;car.brakeOn=false;
+  const hv=dmgHeavy(car.dmg),wet=W.wet||0,dry=car.fuel!=null&&car.fuel<=0;let top=spec.top/MPH*(1-0.20*hv);if(dry)top=Math.min(top,ms(25));const vt=top*1.02,slip=1-0.30*wet,a0=spec.a0*(1-0.22*hv);let a=0;car.brakeOn=false;car.simT=(car.simT||0)+dt;
+  if(car.fuel!=null)car.fuel=Math.max(0,car.fuel-dt*(Math.abs(car.v)>0.3?0.00022:0.00004)-dt*gas*0.0010);   // about 13 minutes flat out; empty = slow (25 mph), never stopped
+  if(hv>0.25&&car.v>4)car.steer=clamp(car.steer+car.dmg.pull*(hv-0.15)*0.045*Math.min(1,dt*8),-1,1);   // a bent car pulls a little to one side
   if(car.rev){   // reverse gear: BRAKE drives backwards (max 15 mph), GAS brakes back to a stop and drops into drive
     if(gas>0.05){a=car.v<0?10.8*gas:0;car.brakeOn=true;if(car.v>=-0.2){car.rev=false;car.v=Math.max(car.v,0);}}
     else if(brk>0.05){a=-3.0*brk;if(car.v<-ms(15))a=0;}else a=car.v<0?1.2:0;
     car.v+=a*dt;if(car.v<-ms(15))car.v=-ms(15);if(!car.rev&&car.v<0)car.v=0;}
   else{
-    if(brk>0.05&&car.v>0.05){a=-10.8*brk*(g<1?0.8:1);car.brakeOn=true;}
-    else if(gas>0.05){a=spec.a0*gas*(1-Math.pow(Math.max(0,car.v)/vt,6));}
+    if(brk>0.05&&car.v>0.05){a=-10.8*brk*(g<1?0.8:1)*slip;car.brakeOn=true;}
+    else if(gas>0.05){a=a0*gas*(1-Math.pow(Math.max(0,car.v)/vt,6));}
     else a=-(0.7+0.00025*car.v*car.v);
     if(g<1)a-=1.5+0.004*car.v*car.v;
-    car.v+=a*dt;if(car.v<0)car.v=0;if(car.v>top)car.v=top;
+    car.v+=a*dt;if(car.v<0)car.v=0;if(car.v>top)car.v=dry||hv?Math.max(top,car.v-7*dt):top;
     if(brk>0.05&&car.v<0.3&&gas<0.05){car.revT+=dt;car.brakeOn=true;if(car.revT>=0.3){car.rev=true;car.revT=0;}}else car.revT=0;}
   // steering: lock falls with speed; lateral accel capped by grip (understeer push, never a spin)
-  const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/spec.wb,amax=gripG(m)*GRAV*g*spec.grip,cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
+  const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/spec.wb,amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
   const yr=clamp(want,-cap,cap);car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);
   car.yaw=angWrap(car.yaw+car.yawRate*dt);
   const nx=car.x+Math.sin(car.yaw)*car.v*dt,nz=car.z+Math.cos(car.yaw)*car.v*dt;car.dist+=Math.hypot(nx-car.x,nz-car.z);car.x=nx;car.z=nz;
   const ev=collide(W,car,spec,dt);
-  // stuck helper: gas held, barely moving for 2.5 s
-  if(gas>0.5&&Math.abs(car.v)<0.45)car.stuckT+=dt;else car.stuckT=0;car.stuck=car.stuckT>2.5;
+  knock(W,car,spec);
+  // last resort (put me back on the road): 8 s of trying either pedal without getting 1.5 m away
+  if(car.stuckX==null||Math.hypot(car.x-car.stuckX,car.z-car.stuckZ)>1.5){car.stuckX=car.x;car.stuckZ=car.z;car.stuckT=0;}
+  if((gas>0.5||brk>0.5)&&Math.abs(car.v)<0.6&&(car.pin||gas>0.5))car.stuckT+=dt;car.stuck=car.stuckT>8;if(car.pin)car.pin.t+=dt;
   const mm=Math.abs(car.v)*MPH;car.maxMph=Math.max(car.maxMph,mm);const GE=[0,42,76,110,145,180,215,248,999];let gi=1;while(gi<GE.length-1&&mm>=GE[gi])gi++;car.gear=car.rev?0:gi;car.rf=Math.min(1,(mm-GE[gi-1])/Math.max(1,GE[gi]-GE[gi-1]));
   return ev;}
 
@@ -210,7 +257,7 @@ const T_TYPES={sedan:{w:1.8,len:4.6,p:0.38},hatch:{w:1.75,len:4.0,p:0.24},taxi:{
 function trafficInit(W,opt){opt=opt||{};W.pieces.forEach(P=>{P.cars.length=0;});W.nodes.forEach(N=>N.occ.clear());return{cars:[],n:opt.n==null?36:opt.n,parked:[],r:rng(opt.seed||1),id:1,t:0,hwyLanes:opt.hwyLanes||[1,2],horn:-9,horns:0,spawnLog:[],hits:0,walkerHits:0,minWalkerGap:1e9,minCarGap:1e9,density:1,frozen:0};}
 function pickType(r){let u=r(),acc=0;for(const k in T_TYPES){acc+=T_TYPES[k].p;if(u<=acc)return k;}return"sedan";}
 function vDesired(r,cls){return cls==="hwy"?ms(55+r()*10):ms(25+r()*10);}
-function chooseConn(TR,W,L){const outs=L.outs.filter(c=>c.to.cls!=="hwy"||TR.hwyLanes.includes(c.to.i)||c.to.n===1);const pool=outs.length?outs:L.outs;if(!pool.length)return null;
+function chooseConn(TR,W,L){const outs=L.outs.filter(c=>c.to.cls!=="hwy"||TR.hwyLanes.includes(c.to.i)||c.to.n===1);let pool=outs.length?outs:L.outs;if(!pool.length)return null;if(W.closed&&W.closed.length){const q=pool.filter(c=>!c.to.closed);if(q.length)pool=q;}
   const w=pool.map(c=>c.turn==="s"?(L.cls==="hwy"?12:3):1);let s=w.reduce((a,b)=>a+b,0),u=TR.r()*s;for(let i=0;i<pool.length;i++){u-=w[i];if(u<=0)return pool[i];}return pool[pool.length-1];}
 function tPose(c){const P=c.piece.path,p=pathAt(P,c.s);c.yaw=Math.atan2(p.dx,p.dz);c.x=p.x-p.dz*(c.off||0);c.z=p.z+p.dx*(c.off||0);c.lx=p.x;c.lz=p.z;}
 function tEnter(c,piece,s){if(c.piece){const a=c.piece.cars,i=a.indexOf(c);if(i>=0)a.splice(i,1);}c.piece=piece;c.s=s;piece.cars.push(c);}
@@ -230,7 +277,7 @@ function canReserve(W,c,conn){const N=W.nodes[conn.node];if(!sigGreen(W,N,conn))
 function trafficSpawn(TR,W,pl,force){const r=TR.r,fast=pl&&Math.abs(pl.v)*MPH>120;
   for(let tries=0;tries<10;tries++){const ang=r()*TAU,rad=fast&&r()<0.6?450+r()*250:110+r()*220;let cx=pl.x+Math.sin(ang)*rad,cz=pl.z+Math.cos(ang)*rad;
     if(fast){const f=[Math.sin(pl.yaw),Math.cos(pl.yaw)];if(r()<0.6){cx=pl.x+f[0]*rad;cz=pl.z+f[1]*rad;}}
-    const a=W.lh.query(cx-40,cz-40,cx+40,cz+40,[],++QS).filter(p=>p.L.kind===0&&(p.L.cls!=="hwy"||TR.hwyLanes.includes(p.L.i)));if(!a.length)continue;
+    const a=W.lh.query(cx-40,cz-40,cx+40,cz+40,[],++QS).filter(p=>p.L.kind===0&&(p.L.cls!=="hwy"||TR.hwyLanes.includes(p.L.i))&&!p.L.closed);if(!a.length)continue;
     const p=a[Math.floor(r()*a.length)],d=Math.hypot(p.x-pl.x,p.z-pl.z);if(d<(fast?180:100)&&!force)continue;if(d<60)continue;
     {const q=pathAt(p.L.path,p.s);const toward=(q.dx*(pl.x-p.x)+q.dz*(pl.z-p.z))>0;if(!toward&&!fast&&r()<0.9)continue;}   // most new cars come toward the player, so the streets near you stay busy
     // not in the player's lane within 150 m ahead; not in view (unless far)
@@ -254,7 +301,7 @@ function tAhead(W,TR,c,obs){let gap=1e9,vl=0,vlim=c.vdes,dlim=1e9;const look=Mat
     if(P.kind===1&&acc<80){const vv=Math.sqrt(P.vmax*P.vmax+2*2.4*Math.max(0,acc-2));vlim=Math.min(vlim,vv);}acc+=P.path.len;}
   // obstacles (player car, walker): sample the route ahead
   if(obs&&obs.length){const pts=[];let s=c.s,P=c.piece,k=0,d=0;const nxt=[c.piece.kind===0?c.plan[0]:null,c.piece.kind===0?(c.plan[0]&&c.plan[0].to):c.piece.to].filter(Boolean);
-    const near=obs.filter(o=>Math.abs(o.x-c.x)<look+12&&Math.abs(o.z-c.z)<look+12);
+    const near=obs.filter(o=>Math.abs(o.x-c.x)<look+12&&Math.abs(o.z-c.z)<look+12&&!(c.hitN&&!o.walker&&(o.x-c.x)*Math.sin(c.yaw)+(o.z-c.z)*Math.cos(c.yaw)<c.len*0.35));   // after a bump, a car beside or behind no longer blocks the way on
     if(near.length){while(d<look){const p=pathAt(P.path,s);for(const o of near){const dd=Math.hypot(p.x-o.x,p.z-o.z);if(dd<o.r+c.w/2){const g=d-c.len/2-o.back-o.m;if(g<gap){gap=g;vl=0;if(o.walker)c.wGap=Math.min(c.wGap||1e9,d-c.len/2-o.back);}}}
         s+=2;d+=2;if(s>P.path.len){if(k>=nxt.length)break;s-=P.path.len;P=nxt[k++];}}}}
   return{gap,vl,vlim};}
@@ -269,6 +316,8 @@ function trafficStep(TR,W,dt,ctx){ctx=ctx||{};const pl=ctx.player,wk=ctx.walker;
     c.wGap=1e9;const A=tAhead(W,TR,c,obs);
     const v0=Math.max(0.1,Math.min(c.vdes,A.vlim)),s0=2.0,T=1.4,a=2.2,b=3.0,dv=c.v-A.vl;const ss=s0+Math.max(0,c.v*T+c.v*dv/(2*Math.sqrt(a*b)));
     let acc=a*(1-Math.pow(c.v/v0,4)-Math.pow(ss/Math.max(0.1,A.gap),2));acc=clamp(acc,-9,a);
+    if(c.hitT>0){c.hitT-=dt;acc=Math.min(acc,-6.5);}c.haz=c.hitT>-1.5;if(c.hitT>-1.5&&!(c.hitT>0))c.hitT-=dt;   // bumped: brake, stop with the hazard lights on, look, then drive on
+    if(pl&&c.v<0.3&&A.gap<4&&Math.abs(pl.v||0)<1&&Math.hypot(pl.x-c.x,pl.z-c.z)<c.len/2+7&&(pl.x-c.x)*Math.sin(c.yaw)+(pl.z-c.z)*Math.cos(c.yaw)>1){c.waitT=(c.waitT||0)+dt;if(c.waitT>3.5&&(c.hk||0)<2){c.hk=(c.hk||0)+1;c.waitT=-5;emit(W,{k:"honk",x:c.x,z:c.z});}}else if(c.waitT){c.waitT=0;c.hk=0;}
     c.v=Math.max(0,c.v+acc*dt);if(A.gap<0.4)c.v=0;c.brake=acc<-0.8||c.v<0.3;
     let adv=c.v*dt;if(A.gap-adv<0.2)adv=Math.max(0,A.gap-0.2);
     // never move into the walker
@@ -290,18 +339,24 @@ function trafficStep(TR,W,dt,ctx){ctx=ctx||{};const pl=ctx.player,wk=ctx.walker;
   W.t+=dt;}
 function boxDist(cx,cz,yaw,hl,hw,x,z){const s=Math.sin(yaw),c=Math.cos(yaw),dx=x-cx,dz=z-cz;const lf=dx*s+dz*c,ll=dx*c-dz*s;const qx=Math.max(Math.abs(ll)-hw,0),qz=Math.max(Math.abs(lf)-hl,0);return Math.hypot(qx,qz);}
 function boxCircle(cx,cz,yaw,hl,hw,x,z,r){return boxDist(cx,cz,yaw,hl,hw,x,z)<r;}
-/* the player's car vs traffic: soft bumps both ways */
+/* the player's car vs traffic: the closing speed is lost, both cars show it, the other driver brakes, honks, waits a moment and drives on */
 function carVsTraffic(W,car,TR,dt){const spec=RW_CARS[car.id]||RW_CARS.suv;let ev=0;
   for(const c of TR.cars){if(Math.abs(c.x-car.x)>14||Math.abs(c.z-car.z)>14)continue;
     for(const q of circlesOf(car,spec)){const d=boxDist(c.x,c.z,c.yaw,c.len/2,c.w/2,q[0],q[1]);if(d>=q[2])continue;
       // push the player out along the line between centres (box normal approx)
       const s=Math.sin(c.yaw),co=Math.cos(c.yaw),dx=q[0]-c.x,dz=q[1]-c.z,lf=dx*s+dz*co,ll=dx*co-dz*s;let nx,nz;
       if(Math.abs(ll)-c.w/2>Math.abs(lf)-c.len/2){const sg=Math.sign(ll)||1;nx=co*sg;nz=-s*sg;}else{const sg=Math.sign(lf)||1;nx=s*sg;nz=co*sg;}
-      const pen=q[2]-d+0.02;car.x+=nx*pen;car.z+=nz*pen;
-      const f=[Math.sin(car.yaw),Math.cos(car.yaw)],vn=(f[0]*nx+f[1]*nz)*car.v;
-      if(vn<0&&(car.tCool||0)<=0){const sp=Math.abs(car.v);car.v*=Math.max(0.65,1-Math.abs(vn)/Math.max(1,sp)*0.5);car.tCool=0.35;car.bumps=(car.bumps||0)+1;ev=Math.max(ev,sp);
-        c.v*=0.55;c.offV+=(ll>0?-1:1)*2.2;TR.hits++;car.hitWhat="traffic "+c.type+" lane "+(c.piece.i)+" "+c.piece.cls+" kind"+c.piece.kind+" v"+c.v.toFixed(1);}
+      const pen=q[2]-d+0.02,b=pushOut(W,car.x+nx*pen,car.z+nz*pen,0.2,null,car);if(!b.hit){car.x+=nx*pen;car.z+=nz*pen;}else c.v=0;
+      const f=[Math.sin(car.yaw),Math.cos(car.yaw)],fn=f[0]*nx+f[1]*nz,vn=fn*car.v-(s*nx+co*nz)*c.v;
+      if(vn<0){const sp=Math.abs(car.v),mine=fn*car.v<0,imp=-vn*MPH;
+        if(mine){const v1=car.v-vn*fn;car.v=car.v>0?Math.max(0,Math.min(car.v,v1)):Math.min(0,Math.max(car.v,v1));}
+        if((car.tCool||0)<=0){car.tCool=0.5;car.bumps=(car.bumps||0)+1;ev=Math.max(ev,Math.max(sp,2));const px=q[0]-nx*q[2],pz=q[1]-nz*q[2];
+          let lv=0;if(sp>1&&mine)lv=addDamage(car,px,pz,nx,nz,imp,"traffic");c.dv=Math.min(0.99,(c.dv||0)+0.12*(1+crashLevel(imp)*1.2));c.dz=sideOf(c,px,pz);
+          c.hitT=2.6+Math.min(2,imp/40);c.hitN=(c.hitN||0)+1;c.offV+=(ll>0?-1:1)*Math.min(1.6,0.4+imp*0.03)*(Math.abs(ll)-c.w/2>Math.abs(lf)-c.len/2?1:0.2);TR.hits++;car.hitWhat="traffic "+c.type+" lane "+(c.piece.i)+" "+c.piece.cls+" kind"+c.piece.kind+" v"+c.v.toFixed(1);
+          emit(W,{k:"traffic",lv,imp,x:px,z:pz,nx,nz});emit(W,{k:"honk",x:c.x,z:c.z,d:0.5});}
+        if(mine&&-fn>HEAD_ON*1.2&&sp>0.02&&Math.abs(c.v)<1){if(!car.pin||car.pin.dyn!==c)car.pin={x:car.x,z:car.z,dir:car.v>=0&&!car.rev?1:-1,tag:"traffic",dyn:c,t:0};}}
       break;}}
+  if(car.pin&&car.pin.dyn&&(!TR.cars.includes(car.pin.dyn)||boxDist(car.pin.dyn.x,car.pin.dyn.z,car.pin.dyn.yaw,car.pin.dyn.len/2,car.pin.dyn.w/2,car.x,car.z)>spec.len/2+0.9))car.pin=null;
   car.tCool=Math.max(0,(car.tCool||0)-dt);return ev;}
 function trafficClear(TR,W,x,z,r){for(const c of TR.cars.slice()){if(Math.hypot(c.x-x,c.z-z)<r)tRemove(TR,W,c);}}
 
@@ -313,7 +368,7 @@ function pedStep(PD,W,dt,ctx){ctx=ctx||{};const car=ctx.car,cx=ctx.cx,cz=ctx.cz;
   for(const p of PD.list.slice()){if(Math.hypot(p.x-cx,p.z-cz)>190)PD.list.splice(PD.list.indexOf(p),1);}
   let k=0;while(PD.list.length<PD.n&&k++<2)pedSpawn(PD,W,cx,cz);
   const spec=car&&(RW_CARS[car.id]||RW_CARS.suv),cv=car?Math.abs(car.v):0;
-  for(const p of PD.list){
+  for(const p of PD.list.slice()){
     if(car&&cv>3.6){const f=[Math.sin(car.yaw),Math.cos(car.yaw)],rx=p.x-car.x,rz=p.z-car.z,al=(rx*f[0]+rz*f[1])*Math.sign(car.v||1),lat=rx*f[1]-rz*f[0];
       if(al>-spec.len/2-1&&al<Math.max(9,cv*1.6)+spec.len/2&&Math.abs(lat)<spec.w/2+2.2){if(p.dodge<=0)PD.dodges++;p.dodge=1.2;const sg=Math.sign(lat)||1;p.dx=f[1]*sg;p.dz=-f[0]*sg;p.wave=2.0;}}
     if(p.dodge>0){p.dodge-=dt;const sp=5.0;let nx=p.x+p.dx*sp*dt,nz=p.z+p.dz*sp*dt;const o=pushOut(W,nx,nz,0.3);nx+=o.px;nz+=o.pz;if(inWaterXZ(W,nx,nz)){nx=p.x;nz=p.z;}p.x=nx;p.z=nz;p.yaw=Math.atan2(p.dx,p.dz);}
@@ -322,7 +377,7 @@ function pedStep(PD,W,dt,ctx){ctx=ctx||{};const car=ctx.car,cx=ctx.cx,cz=ctx.cz;
     p.wave=Math.max(0,p.wave-dt);p.ph+=dt*(p.dodge>0?9:p.v*4.2);p.moving=p.dodge>0||p.v>0;
     // backstop: nobody is ever inside the car's box (pushed out, counted)
     if(car){const d=boxDist(car.x,car.z,car.yaw,spec.len/2,spec.w/2,p.x,p.z);PD.minGap=Math.min(PD.minGap,d);if(d<0.6){const s=Math.sin(car.yaw),c=Math.cos(car.yaw),rx=p.x-car.x,rz=p.z-car.z,ll=rx*c-rz*s,lf=rx*s+rz*c,sg=Math.sign(ll)||1,nl=sg*(spec.w/2+0.68);p.x=car.x+c*nl+s*lf;p.z=car.z-s*nl+c*lf;const o=pushOut(W,p.x,p.z,0.3);p.x+=o.px;p.z+=o.pz;PD.pushes++;}
-      const d2=boxDist(car.x,car.z,car.yaw,spec.len/2,spec.w/2,p.x,p.z);if(d2<0.05)PD.hits++;}}}
+      const d2=boxDist(car.x,car.z,car.yaw,spec.len/2,spec.w/2,p.x,p.z);if(d2<0.3){PD.list.splice(PD.list.indexOf(p),1);PD.clear=(PD.clear||0)+1;}}}}   // squeezed between the car and a wall: they are simply out of the way
 
 /* ---------- the walker (Prince on foot) ---------- */
 function newWalker(x,z,yaw){return{x,z,yaw,v:0,y:0,run:false,ph:0};}
@@ -334,6 +389,65 @@ function walkerStep(W,wk,inp,dt,ctx){ctx=ctx||{};const mx=inp.mx||0,mz=inp.mz||0
   // cars are solid for the walker (parked car + traffic)
   const solids=ctx.cars||[];for(const c of solids){const d=boxDist(c.x,c.z,c.yaw,c.len/2,c.w/2,nx,nz);if(d<0.35){const s=Math.sin(c.yaw),co=Math.cos(c.yaw),dx=nx-c.x,dz=nz-c.z,lf=dx*s+dz*co,ll=dx*co-dz*s;if(Math.abs(ll)-c.w/2>Math.abs(lf)-c.len/2){const sg=Math.sign(ll)||1;nx+=co*sg*(0.36-d);nz+=-s*sg*(0.36-d);}else{const sg=Math.sign(lf)||1;nx+=s*sg*(0.36-d);nz+=co*sg*(0.36-d);}}}
   wk.x=nx;wk.z=nz;const sf=surfaceAt(W,nx,nz);wk.y=heightAt(W,nx,nz)+(sf==="walk"?0.12:0);wk.ph+=dt*wk.v*(wk.v>3?1.9:2.6);wk.run=!!inp.run&&wk.v>2.5;wk.surf=sf;}
+
+/* ---------- everyday driving (job 1223-0935): garage + petrol stations, speed limits, red lights, fuel, weather grip, roadworks, potholes, parking ---------- */
+const LIMIT={street:25,art:35,hwy:70};
+/* service yards: [kind, id, name, edge, side, metres along the edge]. Placed on empty plazas behind the pavement; nothing about the map file changes. */
+const YARDS=[["garage","garage","Garage",53,1,91],["fuel","fuel1","Petrol station",11,-1,37],["fuel","fuel2","Petrol station",162,1,94],["garage","garage2","Garage",105,-1,37]];
+const WORKS=[[52,1,60],[13,-1,55]];   // edge, direction, metres: the kerb lane is closed for 34 m
+function rmStatic(W,o){W.statics.splice(W.statics.indexOf(o),1);for(const a of W.sh.m.values()){const i=a.indexOf(o);if(i>=0)a.splice(i,1);}}
+function lifeWorld(W){W.softs=[];W.fh=new Hash(16);W.knocked=[];W.knockV=0;W.svc=[];W.extraF=[];W.reserve=[];W.works=[];W.holes=[];W.closed=[];W.bays=[];W.ev=[];W.wet=0;
+  if(!W.furn.length)return;
+  const at=(E,s,side)=>{const q=pathAt(E.path,s);return{x:q.x,z:q.z,dx:q.dx,dz:q.dz,nx:-q.dz*side,nz:q.dx*side,yaw:Math.atan2(q.dx,q.dz)};};
+  // yards
+  for(const[kind,id,name,ei,side,s]of YARDS){const E=W.edges[ei];if(!E)continue;const q=at(E,s,side),o0=E.hw+E.sw,P=(a,d)=>[q.x+q.dx*a+q.nx*(o0+d),q.z+q.dz*a+q.nz*(o0+d)];
+    // the kerb in front stays open: trees, lamps and bins there are left out
+    const inY=(x,z,m)=>{const dx=x-q.x,dz=z-q.z,a=dx*q.dx+dz*q.dz,d=dx*q.nx+dz*q.nz-o0;return Math.abs(a)<10+m&&d>-E.sw-0.3-m&&d<14+m;};
+    for(const o of W.statics.slice())if((o.tag==="tree"||o.tag==="pole"||o.tag==="prop")&&o.t===1&&inY(o.x,o.z,0)&&!W.sigHeads.some(h=>h.px===o.x&&h.pz===o.z))rmStatic(W,o);
+    W.furn=W.furn.filter(f=>f.far||!inY(f.x,f.z,0));
+    const yin=Math.atan2(q.nx,q.nz),c=P(0,6.5);W.reserve.push(inY);
+    const Y={id,kind,name,x:c[0],z:c[1],yaw:yin,E:ei,side,q,o0,P,lane:at(E,s,side)};
+    if(kind==="garage"){const b=P(0,11);W.addBox(b[0],b[1],7,2.6,yin,"lm");Y.zone={x:P(0,4.6)[0],z:P(0,4.6)[1],a:3.2,d:4.0};}
+    else{for(const a of[-2.6,2.6]){const p=P(a,6.5);W.addBox(p[0],p[1],0.7,0.45,yin,"lm");}for(const a of[-6,6]){const p=P(a,6.5);W.addCirc(p[0],p[1],0.24,"pole");}Y.zone={x:c[0],z:c[1],a:7,d:5.4};}
+    W.svc.push(Y);}
+  const near=(x,z,r)=>blockedAt(W,x,z,r)||W.reserve.some(f=>f(x,z,1));
+  // speed limit signs: right-hand kerb, a little after each junction
+  for(const E of W.edges)for(const dir of[1,-1]){const n=dir>0?E.a:E.b,sb=W.sb[n+":"+E.i]||0,L=E.path.len;if(L<sb+60)continue;if(E.cls==="hwy"?L<150:(E.i*2+(dir>0?0:1))%(E.cls==="art"?2:3))continue;   // not at every corner
+    for(let k=0;k<6;k++){const u=sb+9+k*2.7,q=at(E,dir>0?u:L-u,dir),o=E.hw+(E.cls==="hwy"?1.5:0.7),x=q.x+q.nx*o,z=q.z+q.nz*o;if(heightAt(W,x,z)>0.02||inWaterXZ(W,x,z)||near(x,z,E.cls==="hwy"?0.05:1.1))continue;
+      const f={k:"lim"+LIMIT[E.cls],x,z,yaw:Math.atan2(-q.dx*dir,-q.dz*dir),d:E.d};W.extraF.push(f);if(E.cls!=="hwy")addSoft(W,f,0.18);break;}}
+  // roadworks: kerb lane closed, cones in a taper, boards, a warning sign on the pavement
+  for(const[ei,dir,s0]of WORKS){const E=W.edges[ei],Ls=E&&E.lanes[dir],L=Ls&&Ls[E.nl-1];if(!L||E.nl<2||E.path.len<s0+45)continue;L.closed=true;W.closed.push(L);const T=34,R={e:ei,dir,s0,len:T,E,at:(a,o)=>{const u=dir>0?s0+a:E.path.len-s0-a,q=at(E,u,dir);return{x:q.x+q.nx*o,z:q.z+q.nz*o,yaw:Math.atan2(q.dx*dir,q.dz*dir)};}};
+    const put=(k,a,o,r,yaw)=>{const p=R.at(a,o),f={k,x:p.x,z:p.z,yaw:p.yaw+(yaw||0),d:E.d,wk:1};W.extraF.push(f);addSoft(W,f,r);};
+    const in0=3.98,out=E.hw-0.35;for(let i=0;i<=5;i++)put("cone",i*1.8,out+(in0-out)*i/5,0.2);for(let a=12.5;a<T;a+=3.6)put("cone",a,in0,0.2);for(let i=1;i<=2;i++)put("cone",T+i*1.6-1,in0+(out-in0)*i/2.4,0.2);
+    put("board",11.4,(in0+out)/2+0.2,0.75,Math.PI);put("board",T-1.5,(in0+out)/2+0.2,0.75);
+    for(let a=-16;a>-30;a-=2){const p=R.at(a,E.hw+0.75);if(!near(p.x,p.z,0.7)){const f={k:"works",x:p.x,z:p.z,yaw:p.yaw+Math.PI,d:E.d};W.extraF.push(f);addSoft(W,f,0.2);break;}}W.works.push(R);}
+  // potholes: one wheel track of a side street
+  const hr=rng(501);for(let t=0;t<400&&W.holes.length<7;t++){const E=W.edges[Math.floor(hr()*W.edges.length)];if(E.cls!=="street"||E.path.len<90||Math.hypot(E.pts[0][0],E.pts[0][1]+60)>900)continue;const dir=hr()<0.5?1:-1,q=at(E,30+hr()*(E.path.len-60),dir),x=q.x+q.nx*2.8,z=q.z+q.nz*2.8;if(W.holes.some(h=>Math.hypot(h.x-x,h.z-z)<160))continue;W.holes.push({x,z,r:0.42+hr()*0.18,seed:hr()});}
+  for(const o of W.statics)if(o.soft)addSoft(W,o.soft,0.34);}
+function inZone(Y,x,z){const dx=x-Y.zone.x,dz=z-Y.zone.z,s=Math.sin(Y.yaw),c=Math.cos(Y.yaw);return Math.abs(dx*c-dz*s)<=Y.zone.a&&Math.abs(dx*s+dz*c)<=Y.zone.d;}
+function svcAt(W,x,z){for(const Y of W.svc||[])if(inZone(Y,x,z))return Y;return null;}
+/* ---------- what the driver is told; the weather. Pure state, the HUD and the picture read it ---------- */
+function lifeInit(W,opt){opt=opt||{};W.wet=0;W.ev=[];return{t:0,rain:0,dusk:0,wx:opt.wx||"auto",limit:0,over:0,tSpeed:-99,hwyNote:0,sig:null,tRed:-99,tStop:-99,stopNode:-1,svc:null,svcT:0,bay:null,near:null,parked:null,tHole:-9,lowNote:0,emptyNote:0,k:0,reds:0,parks:0};}
+/* the clock of a visit: sunny, a shower, sunny, evening, back to day */
+function wxAuto(t){t=t%720;const up=(a,b)=>clamp((t-a)/(b-a),0,1),bell=(a,b,c,d)=>Math.min(up(a,b),1-up(c,d));return{rain:bell(170,190,300,325),dusk:bell(410,450,610,650)};}
+function lifeStep(W,L,car,dt,on){L.t+=dt;const spec=RW_CARS[car.id]||RW_CARS.suv,m=Math.abs(car.v)*MPH,want=L.wx==="auto"?wxAuto(L.t):{rain:L.wx==="rain"?1:0,dusk:L.wx==="dusk"?1:0},e=Math.min(1,dt/3.5);
+  L.rain+=(want.rain-L.rain)*e;L.dusk+=(want.dusk-L.dusk)*e;if(L.rain<0.004)L.rain=0;if(L.dusk<0.004)L.dusk=0;W.wet=clamp(W.wet+(L.rain>0.3?dt/6:-dt/25),0,1);
+  knockStep(W,dt,car.x,car.z);if(!on)return;
+  // potholes
+  for(const h of W.holes||[])if(Math.abs(h.x-car.x)<4&&Math.abs(h.z-car.z)<4&&L.t-L.tHole>0.8&&m>6&&boxDist(car.x,car.z,car.yaw,spec.len/2,spec.w/2,h.x,h.z)<0.1){L.tHole=L.t;car.v*=0.96;emit(W,{k:"hole",v:Math.abs(car.v)});}
+  // garage + petrol: stop inside the painted yard
+  const Y=svcAt(W,car.x,car.z);L.svc=Y;if(Y&&m<2){if(Y.kind==="fuel"){if(car.fuel<1){const f0=car.fuel;car.fuel=Math.min(1,car.fuel+dt/3.5);if(f0<1&&car.fuel>=1)emit(W,{k:"full"});}}
+      else if(dmgLevel(car.dmg)){L.svcT+=dt;if(L.svcT>1.6){L.svcT=0;repairCar(car);emit(W,{k:"fixed",at:"garage"});}}else L.svcT=0;}else L.svcT=0;
+  if(car.fuel<0.18&&!L.lowNote){L.lowNote=1;emit(W,{k:"lowfuel"});}if(car.fuel<=0&&!L.emptyNote){L.emptyNote=1;emit(W,{k:"nofuel"});}if(car.fuel>0.5)L.lowNote=L.emptyNote=0;
+  if(L.k++%6)return;const h=dt*6;   // the rest 10 times a second
+  const n=nearestEdge(W,car.x,car.z),onRd=n.E&&n.d<=n.E.hw+0.5;L.limit=onRd?LIMIT[n.E.cls]:0;L.cls=onRd?n.E.cls:null;
+  if(L.limit&&!car.rev&&m>L.limit+(n.E.cls==="hwy"?15:9)){L.over+=h;if(L.over>2.5&&L.t-L.tSpeed>50&&!(n.E.cls==="hwy"&&L.hwyNote)){L.tSpeed=L.t;if(n.E.cls==="hwy")L.hwyNote=1;emit(W,{k:"speed",limit:L.limit});}}else L.over=0;
+  const a=car.rev?null:signalAhead(W,car.x+Math.sin(car.yaw)*spec.len/2,car.z+Math.cos(car.yaw)*spec.len/2,car.yaw,car.v),p=L.sig;
+  if(p&&p.dist>0&&p.state==="r"&&m>4&&(a?a.node===p.node&&a.dist<=0:p.dist<Math.abs(car.v)*0.2+1)&&L.t-L.tRed>8){L.tRed=L.t;L.reds++;emit(W,{k:"red"});}
+  if(a&&a.state==="r"&&a.dist>0&&a.dist<9&&m<0.8&&L.stopNode!==a.node){L.stopNode=a.node;if(L.t-L.tStop>75){L.tStop=L.t;emit(W,{k:"goodstop"});}}else if(!a)L.stopNode=-1;L.sig=a;
+  // parking: the nearest free bay; straight and inside the lines = a good park
+  let b=null,bd=26;for(const q of W.bays)if(Math.abs(q.x-car.x)<26&&Math.abs(q.z-car.z)<26){const d=Math.hypot(q.x-car.x,q.z-car.z);if(d<bd){bd=d;b=q;}}L.near=m<16?b:null;
+  if(b){const s=Math.sin(b.yaw),c=Math.cos(b.yaw),dx=car.x-b.x,dz=car.z-b.z,ll=Math.abs(dx*c-dz*s),lf=Math.abs(dx*s+dz*c),an=Math.abs(Math.sin(car.yaw-b.yaw));if(ll<0.45&&lf<0.9&&an<0.17&&m<0.6){if(L.parked!==b){L.parked=b;L.parks++;emit(W,{k:"park"});}}else if(L.parked&&bd>4)L.parked=null;}else L.parked=null;}
 
 /* ---------- Ring Road loop (centre line; used by the Ring Road district for bridges, lights, signs) ---------- */
 function ringLoop(W){if(W._ring)return W._ring;const R=W.M.roads.find(r=>r.cls==="hwy");let pts=[];R.e.forEach(ei=>{const P=W.edges[ei].pts;P.forEach((p,i)=>{if(pts.length&&i===0)return;pts.push(p);});});
@@ -353,6 +467,6 @@ function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,rwCarId,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
-  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt};
+  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,svcAt,lifeInit,lifeStep,emit};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);

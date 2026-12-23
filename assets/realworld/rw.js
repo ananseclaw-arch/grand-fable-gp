@@ -1,7 +1,8 @@
 /* rw.js - Grand Fable GP "Real World" engine (job 1220-1212). Own renderer + loop; reuses the racer's globals (THREE loader, GLB cars,
    traffic models, GPA sound, GPM music, gpFzTach dial, P/save). Loaded only when the player opens Real World (gpRealWorld in race3d.js).
    Sim = rw_sim.js (RWS), data = rw_map.js (RW_MAP), HUD/sheets/map = rw_ui.js (RWUI), districts = districts/*.js (RW.registerDistrict).
-   Kid-safety: no damage, nobody can be hit, no shops/coins/chat, nothing leaves the device. */
+   Dents, weather, yards and signs are drawn by rw_life.js (RWL).
+   Kid-safety: a crash only dents the car (no fire, no injuries), nobody can be hit, no shops/coins/chat, nothing leaves the device. */
 (function(){
 "use strict";
 const RW={live:false,v:1,districts:{},defs:{}};window.RW=RW;
@@ -187,7 +188,7 @@ function refreshFurniture(S,x,z){if(S.X)return S.X.refreshFurniture(S,x,z);const
   const list=S.fh.query(x-R,z-R,x+R,z+R,[],Math.random());const ring=S.W.furn.filter(f=>f.far);
   let t=0,l=0,b=0,n=0;const cap=F.tree.t.instanceMatrix.count;
   const put=(m,i)=>{m.setMatrixAt(i,D.matrix);};
-  list.concat(ring).forEach(f=>{if(!f.far&&Math.hypot(f.x-x,f.z-z)>R)return;D.position.set(f.x,0,f.z);D.rotation.set(0,f.yaw||0,0);const s=f.s||1;
+  list.concat(ring).forEach(f=>{if(!f.far&&Math.hypot(f.x-x,f.z-z)>R)return;D.position.set(f.x,0,f.z);D.rotation.set(0,f.yaw||0,0);if(f.kd){D.position.set(f.kd.x,f.kd.y+0.12,f.kd.z);D.rotation.set(f.kd.a,f.kd.dir,0,"YXZ");}const s=f.s||1;
     if(f.k==="tree"&&t<cap){D.scale.set(s,s,s);D.updateMatrix();put(F.tree.t,t);put(F.tree.c,t);const h=(f.x*13.1+f.z*7.7)%1;C.setHSL(0.24+0.07*Math.abs(h),0.42,0.30+0.08*Math.abs(h));C.convertSRGBToLinear();F.tree.c.setColorAt(t,C);t++;}
     else if(f.k==="lamp"&&l<700){D.scale.set(1,1,1);D.updateMatrix();put(F.lamp.p,l);put(F.lamp.a,l);put(F.lamp.h,l);l++;}
     else if(f.k==="bench"&&b<300){D.scale.set(1,1,1);D.updateMatrix();put(F.bench.b,b);b++;}
@@ -294,8 +295,8 @@ function modelId(id){return id==="suv"?(window._rwSuvOk?"suv":"ridge"):id;}
 function loadModel(id){const mid=modelId(id);if(id==="suv"&&!window._rwSuvTried){window._rwSuvTried=1;GP_GLB.suv=RW_GLB.suv;return gpMeshopt().then(()=>gpLoadGlb(["suv"])).then(g=>{window._rwSuvOk=!!(g&&g.suv);if(!window._rwSuvOk)delete GP_GLB.suv;return loadModel(id);});}
   return gpMeshopt().then(()=>gpLoadGlb([mid])).then(g=>(g&&g[mid])?g[mid]:null);}
 function buildCarModel(S,id,src){const T=THREE,mid=modelId(id),def=Object.assign({},carDef(id),{id:mid});if(id==="suv"&&mid==="ridge"){def.type=(GP_CARS.find(c=>c.id==="ridge")||{}).type||def.type;}
-  const m=gpBuildGlbCar(T,def,src,id==="suv"?RW_SUV.paint:gpGlbPaintFor(carDef(id),false),S.shared);if(S.X)try{gpNameLivery(T,m,"",gpGlbPaintFor(carDef(id),false),S.shared);(m.livery||[]).forEach(q=>q.material.color.setScalar(0.62));}catch(e){}/* same plate + race number as on the tracks */m.g.traverse(o=>{if(o.isMesh){gpCarEnvMat(o.material,S.env.texture);if(S.lo)o.castShadow=false;if(S.X)(Array.isArray(o.material)?o.material:[o.material]).forEach(q=>{if(q.isMeshPhysicalMaterial&&q.clearcoat){q.clearcoatRoughness=Math.min(q.clearcoatRoughness,0.03);q.envMapIntensity*=1.35;}S.X.wp(S,q,{key:"car",car:1,so:"0.5"});});}});m.id=id;m.roll=0;m.pitch=0;m.rv=0;m.pv=0;return m;}
-function setCarModel(S,m){if(S.cm){S.scene.remove(S.cm.g);disposeObj(S.cm.g);}S.cm=m;S.scene.add(m.g);}
+  const own=window.RWL;const m=gpBuildGlbCar(T,def,src,id==="suv"?RW_SUV.paint:gpGlbPaintFor(carDef(id),false),S.shared);if(own)own.own(m,src);if(S.X)try{gpNameLivery(T,m,"",gpGlbPaintFor(carDef(id),false),S.shared);(m.livery||[]).forEach(q=>q.material.color.setScalar(0.62));}catch(e){}/* same plate + race number as on the tracks */m.g.traverse(o=>{if(o.isMesh){gpCarEnvMat(o.material,S.env.texture);if(S.lo)o.castShadow=false;if(S.X)(Array.isArray(o.material)?o.material:[o.material]).forEach(q=>{if(q.isMeshPhysicalMaterial&&q.clearcoat){q.clearcoatRoughness=Math.min(q.clearcoatRoughness,0.03);q.envMapIntensity*=1.35;}S.X.wp(S,q,{key:"car",car:1,so:"0.5"});});}});m.id=id;m.carId=mid;if(own)own.car(S,m);m.roll=0;m.pitch=0;m.rv=0;m.pv=0;return m;}
+function setCarModel(S,m){if(S.cm){if(window.RWL)RWL.drop(S.cm);S.scene.remove(S.cm.g);disposeObj(S.cm.g);}S.cm=m;S.scene.add(m.g);}
 function poseCar(S,dt){const m=S.cm,c=S.car;if(!m)return;const spec=RWS.RW_CARS[c.id];m.g.position.set(c.x,c.y+(S.cLift||0),c.z);m.g.rotation.order="YXZ";m.g.rotation.set(-c.pitch,c.yaw,0);
   // body springs: roll with lateral accel (SUV rolls more), pitch with longitudinal accel
   const ax=((c.v-(S.pv||0))/Math.max(dt,1e-3));S.pv=c.v;const lat=c.yawRate*c.v;const tr=Math.max(-0.06,Math.min(0.06,-lat*0.0042*spec.roll)),tp=Math.max(-0.03,Math.min(0.03,-ax*0.0028*spec.roll));
@@ -383,7 +384,7 @@ RW.FX=FX;
 RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=readRw(),lo=low();
   S={T,lo,t:0,frame:0,mode:"drive",camMode:"chase",errors:[],dist:{},inp:{steer:0,gas:0,brake:0},hook:null,keys:new Set(),pedHits:0,walkerHits:0,fpsN:0,fpsT:0,fps:0,step:0,hist:[],blend:0,shake:0,rm:matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,
     listeners:[]};RW.S=S;
-  S.M=RW_MAP;S.W=RWS.world(RW_MAP);
+  S.M=RW_MAP;S.W=RWS.world(RW_MAP);if(window.RWL)RWL.init(S);
   RWUI.css();app.innerHTML=RWUI.html(S);document.body.classList.add("learningworld");
   S.cv=document.getElementById("rwC");
   const r=new T.WebGLRenderer({canvas:S.cv,antialias:!lo,powerPreference:"high-performance"});S.renderer=r;S.pr=Math.min(window.devicePixelRatio||1,lo?1.25:2);r.setPixelRatio(S.pr);r.setSize(innerWidth,innerHeight,false);
@@ -398,7 +399,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   const sun=new T.DirectionalLight(X?new T.Color().fromArray(X.LOOK.sun):lin(LOOK.sun),X?X.LOOK.sunI:2.3);const sd=new T.Vector3().fromArray(X?X.A.lots.sun:LOOK.sunDir).normalize();S.sunDir=sd;sun.position.copy(sd).multiplyScalar(300);sc.add(sun);sc.add(sun.target);S.sun=sun;
   if(!lo){sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc2=sun.shadow.camera;sc2.left=-90;sc2.right=90;sc2.top=90;sc2.bottom=-90;sc2.near=10;sc2.far=900;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.04;if(X){sc2.left=sc2.bottom=-62;sc2.right=sc2.top=62;sc2.near=150;sc2.far=420;sun.shadow.bias=-0.0005;sun.shadow.normalBias=0.03;}}
   S.mt=mats(lo);S.shared=Object.assign(gpCarShared(T),{realRace:gpReal(),night:false});
-  buildCity(S);buildFurniture(S);buildSignals(S);buildRingPosts(S);
+  buildCity(S);buildFurniture(S);buildSignals(S);buildRingPosts(S);if(window.RWL)RWL.build(S);
   // traffic, pedestrians, walker
   S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
   buildPeds(S);buildWalker(S);
@@ -425,6 +426,7 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   s.listeners.forEach(([t,ev,f,o])=>{try{t.removeEventListener(ev,f,o);}catch(e){}});s.listeners=[];
   try{GPA.stopEngine();}catch(e){}
   try{RWUI.unbind&&RWUI.unbind(s);}catch(e){}
+  try{if(window.RWL)RWL.stop(s);}catch(e){}
   try{Object.values(s.dist).forEach(d=>{if(d.group){disposeObj(d.group);}});disposeObj(s.scene);}catch(e){}
   try{fxDispose(s);}catch(e){}
   try{if(s.env)s.env.dispose();if(s.impRT)s.impRT.dispose();}catch(e){}
@@ -449,6 +451,7 @@ function tick(S,dt,now){S.t+=dt;const W=S.W;
   placeTraffic(S,dt);placePeds(S);placeSignals(S);
   // sun shadow follows the player
   if(S.sun.castShadow){const sx=Math.round(fx/4)*4,sz=Math.round(fz/4)*4;S.sun.position.set(sx+S.sunDir.x*300,S.sunDir.y*300,sz+S.sunDir.z*300);S.sun.target.position.set(sx,0,sz);S.sun.target.updateMatrixWorld();}
+  if(S.life&&window.RWL)RWL.frame(S,dt);
   if(S.X){S.RT.value=S.t;}else if(S.water&&S.mt.water)S.mt.water.color.setRGB(0.058+0.01*Math.sin(S.t*0.7),0.16,0.27);
   camUpdate(S,dt||0.016);S.sky.position.copy(S.cam.position);
   fxGlow(S);S.renderer.render(S.scene,S.cam);const inf=S.renderer.info.render;S.calls=inf.calls;S.tris=inf.triangles;fxBlur(S,dt);
@@ -464,14 +467,14 @@ function stepDown(S){if(S.fx.glow||S.fx.blur){S.fx.glow=S.fx.blur=false;S.fx.dro
 function simStep(S,dt){const W=S.W;
   if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1}:readInput(S);S.lastInp=inp;
     const ev=RWS.carStep(W,S.car,inp,dt);const ev2=RWS.carVsTraffic(W,S.car,S.TR,dt);const e=Math.max(ev,ev2);
-    if(e>3){S.shake=Math.min(0.4,e/60);if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
+    if(e>3&&!S.life){S.shake=Math.min(0.4,e/60);if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
     const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/250)*0.15,inp.gas||0,S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas);}catch(x){}
-    if(S.car.stuck&&!S.stuckShown){S.stuckShown=true;RWUI.stuck(S,true);}if(!S.car.stuck&&S.stuckShown&&Math.abs(S.car.v)>2){S.stuckShown=false;RWUI.stuck(S,false);}}
+    if(S.car.stuck&&!S.stuckShown){S.stuckShown=true;RWUI.stuck(S,true);}if(!S.car.stuck&&S.stuckShown&&Math.abs(S.car.v)>2){S.stuckShown=false;RWUI.stuck(S,false);}if(S.stuckShown&&!S.car.stuck&&!S.car.pin&&Math.abs(S.car.v)>1){S.stuckShown=false;RWUI.stuck(S,false);}}
   else{const m=RWUI.walkInput(S);const prevYaw=S.walk.yaw;RWS.walkerStep(W,S.walk,m,dt,{cars:[{x:S.car.x,z:S.car.z,yaw:S.car.yaw,len:RWS.RW_CARS[S.car.id].len,w:RWS.RW_CARS[S.car.id].w}].concat(S.TR.cars)});S.walk.turn=RWS.angWrap(S.walk.yaw-prevYaw)/Math.max(dt,1e-3)*0.1;}
   if(S.blend>0)S.blend-=dt;
   const px=S.mode==="walk"?S.walk.x:S.car.x,pz=S.mode==="walk"?S.walk.z:S.car.z;
   RWS.trafficStep(S.TR,W,dt,{player:S.mode==="drive"?S.car:{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:0},walker:S.mode==="walk"?S.walk:null});
-  RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;
+  RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;if(S.life&&window.RWL)RWL.step(S,dt);
   // district name chip
   const D=RWS.districtAt(S.M,px,pz);if(D.id!==S.district){S.district=D.id;RWUI.districtChip(S,D.name);}}
 
@@ -484,16 +487,19 @@ RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3)return f
 RW.getIn=function(){if(!S||S.mode!=="walk")return false;const d=Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z);if(d>4.5)return false;S.mode="drive";S.blend=0.4;S.cy=S.car.yaw;S.car.rev=false;GPA.startEngine();RWUI.modeChanged(S);return true;};
 RW.bringCar=function(){if(!S||S.mode!=="walk")return false;const lp=RWS.nearestLanePoint(S.W,S.walk.x,S.walk.z,{noHwy:true});if(!lp)return false;RWS.trafficClear(S.TR,S.W,lp.x,lp.z,40);
   // park it at the kerb side of the lane, beside the walker
-  S.car.x=lp.x;S.car.z=lp.z;S.car.yaw=lp.yaw;S.car.v=0;S.car.y=RWS.heightAt(S.W,lp.x,lp.z);return true;};
+  S.car.x=lp.x;S.car.z=lp.z;S.car.yaw=lp.yaw;S.car.v=0;S.car.y=RWS.heightAt(S.W,lp.x,lp.z);S.car.pin=null;return true;};
 RW.teleport=function(where){if(!S)return false;let p=where;if(typeof where==="string"){p=S.M.pois.find(q=>q.id===where);if(!p)return false;p=[p.x,p.z,p.yaw];}
   const lp=RWS.nearestLanePoint(S.W,p[0],p[1],p[2]!=null?{yaw:p[2]}:{});const ok=lp&&lp.d<12;const x=ok?lp.x:p[0],z=ok?lp.z:p[1],yaw=ok?lp.yaw:(p[2]||0);
   if(S.mode==="walk"){S.mode="drive";GPA.startEngine();RWUI.modeChanged(S);}
-  Object.assign(S.car,{x,z,yaw,v:0,yawRate:0,steer:0,rev:false,stuck:false,stuckT:0});S.cy=yaw;S.cam.position.set(x-Math.sin(yaw)*9,S.car.y+4,z-Math.cos(yaw)*9);
+  Object.assign(S.car,{x,z,yaw,v:0,yawRate:0,steer:0,rev:false,stuck:false,stuckT:0,pin:null,stuckX:null});S.cy=yaw;S.cam.position.set(x-Math.sin(yaw)*9,S.car.y+4,z-Math.cos(yaw)*9);
   RWS.trafficClear(S.TR,S.W,x,z,80);S.furnAt=null;S.last=null;return true;};
-RW.backOnRoad=function(){if(!S)return;const c=S.car,lp=RWS.nearestLanePoint(S.W,c.x,c.z,{noHwy:false});if(!lp)return;Object.assign(c,{x:lp.x,z:lp.z,yaw:lp.yaw,v:0,stuck:false,stuckT:0,rev:false});RWS.trafficClear(S.TR,S.W,lp.x,lp.z,25);S.cy=lp.yaw;};
+RW.backOnRoad=function(){if(!S)return;const c=S.car,lp=RWS.nearestLanePoint(S.W,c.x,c.z,{noHwy:false});if(!lp)return;Object.assign(c,{x:lp.x,z:lp.z,yaw:lp.yaw,v:0,stuck:false,stuckT:0,rev:false,pin:null,stuckX:null});RWS.trafficClear(S.TR,S.W,lp.x,lp.z,25);S.cy=lp.yaw;};
 RW.switchCar=function(id){if(!S||!RWS.RW_CARS[id])return Promise.resolve(false);if(id===S.car.id)return Promise.resolve(true);S.switching=id;
-  return loadModel(id).then(src=>{if(!S)return false;S.switching=null;if(!src)return false;const m=buildCarModel(S,id,src);setCarModel(S,m);const top=RWS.RW_CARS[id].top/2.237;S.car.id=id;S.car.v=Math.min(S.car.v,top);saveRw({car:id});return true;},()=>{if(S)S.switching=null;return false;});};
+  return loadModel(id).then(src=>{if(!S)return false;S.switching=null;if(!src)return false;const m=buildCarModel(S,id,src);const top=RWS.RW_CARS[id].top/2.237;if(S.dmgBy){S.dmgBy[S.car.id]=S.car.dmg;S.car.dmg=S.dmgBy[id]||RWS.newDamage();}S.car.pin=null;S.car.id=id;S.car.v=Math.min(S.car.v,top);setCarModel(S,m);saveRw({car:id});return true;},()=>{if(S)S.switching=null;return false;});};
 RW.setCam=function(m){if(S)S.camMode=m;};
+/* free and always available: no coins, no waiting */
+RW.fixCar=function(){return!!(S&&S.life&&window.RWL&&RWL.fix(S));};
+RW.setWeather=function(w){if(S&&S.life)S.life.wx=w;};
 
 /* ---------- test hook (harness only reads/drives through this) ---------- */
 function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S.fps:0;},get calls(){return S?S.calls:0;},get tris(){return S?S.tris:0;},get mode(){return S?S.mode:null;},get car(){return S?S.car.id:null;},
@@ -503,7 +509,7 @@ function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
   get signalAhead(){return S&&S.sigAhead||null;},get ringPosts(){return S?S.ringPosts:0;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
   sigSlots(node,ns){if(!S||!S.sig)return[];const out=[];S.sig.heads.forEach(H=>{if(H.node===node&&H.ns===ns)H.slots.forEach(i=>{const s=S.sig.slots[i];out.push({c:s.c,x:s.x,y:s.y,z:s.z});});});return out;},
-  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get city(){return S?(S.X?"real":"old"):null;},get look(){return RW.setLook();},stepDown(){if(S)stepDown(S);},resume(){if(S){cancelAnimationFrame(S.raf);S.last=null;S.raf=requestAnimationFrame(frame);}},draw(dt){if(S){fxGlow(S);S.renderer.render(S.scene,S.cam);fxBlur(S,dt||0);}},get furn(){return S?S.furnCount:0;},
+  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get city(){return S?(S.X?"real":"old"):null;},get look(){return RW.setLook();},stepDown(){if(S)stepDown(S);},get life(){return S&&S.life&&window.RWL?RWL.info(S):null;},fixCar(){return RW.fixCar();},weather(w){RW.setWeather(w);},resume(){if(S){cancelAnimationFrame(S.raf);S.last=null;S.raf=requestAnimationFrame(frame);}},draw(dt){if(S){fxGlow(S);S.renderer.render(S.scene,S.cam);fxBlur(S,dt||0);}},get furn(){return S?S.furnCount:0;},
   input(o){if(S)S.hook=o?Object.assign({},o):null;},walkInput(o){if(S)S.walkHook=o||null;},teleport(w){return RW.teleport(w);},pause(b){if(S)S.paused=!!b;},
   stepSim(n,dt){if(!S)return;for(let i=0;i<n;i++)simStep(S,dt||1/60);},trafficDebug(){if(!S)return[];return S.TR.cars.map(c=>{const p=RWS.pathAt(c.piece.path,c.s);return{id:c.id,type:c.type,mph:c.v*2.237,lat:Math.hypot(p.x-c.lx,p.z-c.lz)+Math.abs(c.off||0),x:c.x,z:c.z,yaw:c.yaw,len:c.len,w:c.w,hwy:c.piece.cls==="hwy",brake:c.brake};});},
   trafficMin(){if(!S)return null;return{spawn:S.TR.spawnLog.slice(-50)};},getOut(){return RW.getOut();},getIn(){return RW.getIn();},switchCar(id){return RW.switchCar(id);},S:()=>S};}
