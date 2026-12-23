@@ -285,8 +285,9 @@ function poseWalker(S,dt){const w=S.walk,M=S.wm;if(!w||!M)return;M.g.position.se
 /* ---------- the player's car model ---------- */
 function carDef(id){if(id==="suv")return RW_SUV;const c=GP_CARS.find(c=>c.id===id);return c||GP_CARS.find(c=>c.id==="falcon");}
 function modelId(id){return id==="suv"?(window._rwSuvOk?"suv":"ridge"):id;}
-function loadModel(id){const mid=modelId(id);if(id==="suv"&&!window._rwSuvTried){window._rwSuvTried=1;GP_GLB.suv=RW_GLB.suv;return gpLoadGlb(["suv"]).then(g=>{window._rwSuvOk=!!(g&&g.suv);if(!window._rwSuvOk)delete GP_GLB.suv;return loadModel(id);});}
-  return gpLoadGlb([mid]).then(g=>(g&&g[mid])?g[mid]:null);}
+/* gpMeshopt() first: gpLoadGlb can start before the unpacker script is ready, and then the car (or all traffic) was missing for that visit */
+function loadModel(id){const mid=modelId(id);if(id==="suv"&&!window._rwSuvTried){window._rwSuvTried=1;GP_GLB.suv=RW_GLB.suv;return gpMeshopt().then(()=>gpLoadGlb(["suv"])).then(g=>{window._rwSuvOk=!!(g&&g.suv);if(!window._rwSuvOk)delete GP_GLB.suv;return loadModel(id);});}
+  return gpMeshopt().then(()=>gpLoadGlb([mid])).then(g=>(g&&g[mid])?g[mid]:null);}
 function buildCarModel(S,id,src){const T=THREE,mid=modelId(id),def=Object.assign({},carDef(id),{id:mid});if(id==="suv"&&mid==="ridge"){def.type=(GP_CARS.find(c=>c.id==="ridge")||{}).type||def.type;}
   const m=gpBuildGlbCar(T,def,src,id==="suv"?RW_SUV.paint:gpGlbPaintFor(carDef(id),false),S.shared);m.g.traverse(o=>{if(o.isMesh){gpCarEnvMat(o.material,S.env.texture);if(S.lo)o.castShadow=false;}});m.id=id;m.roll=0;m.pitch=0;m.rv=0;m.pv=0;return m;}
 function setCarModel(S,m){if(S.cm){S.scene.remove(S.cm.g);disposeObj(S.cm.g);}S.cm=m;S.scene.add(m.g);}
@@ -394,7 +395,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   // traffic, pedestrians, walker
   S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
   buildPeds(S);buildWalker(S);
-  gpLoadTraffic().then(src=>{if(!S||!RW.live)return;S.TD=buildTrafficDraw(S,src);}).catch(()=>{});
+  gpMeshopt().then(()=>gpLoadTraffic()).then(src=>{if(!S||!RW.live)return;S.TD=buildTrafficDraw(S,src);}).catch(()=>{});
   // the car
   const id=RWS.RW_CARS[pr.car]?pr.car:"suv";let x=RW_MAP.spawn.x,z=RW_MAP.spawn.z,yaw=RW_MAP.spawn.yaw;
   if(typeof pr.x==="number"&&typeof pr.z==="number"&&isFinite(pr.x)&&isFinite(pr.z)){const lp=RWS.nearestLanePoint(S.W,pr.x,pr.z);if(lp&&lp.d<40){x=lp.x;z=lp.z;yaw=lp.yaw;}}
