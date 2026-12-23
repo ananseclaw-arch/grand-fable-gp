@@ -171,7 +171,7 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
   tap("rwCam",()=>{const o=["chase","far","hood"];S.camMode=o[(o.indexOf(S.camMode)+1)%3];RWUI.toast(S,{chase:"Chase view",far:"Far view",hood:"Hood view"}[S.camMode]);});
   tap("rwFix",()=>RW.fixCar());tap("rwWx",()=>{if(!S.life)return;const o=["auto","sun","rain","dusk"],w=o[(o.indexOf(S.life.wx)+1)%4];RW.setWeather(w);$$("rwWx").innerHTML=IC.wx[w];RWUI.toast(S,T.weather[w]);});
   tap("rwStuck",()=>{RW.backOnRoad();RWUI.stuck(S,false);});tap("rwScrim",()=>RWUI.closeSheet(S));tap("rwMapX",()=>RWUI.mapClose(S));tap("rwBring",()=>{if(RW.bringCar()){RWUI.mapClose(S);RWUI.toast(S,RW_TEXT.yourCar+" is here");}});
-  tap("rwCoachB",()=>RWUI.coachNext(S));
+  tap("rwCoachB",()=>RWUI.coachNext(S));if(S.Q)RWQV.uiBind(S,tap);
   RWUI.modeChanged(S);RWUI.mapPrep(S);S.chips=RWS.RW_CAR_ORDER.map(id=>{const im=new Image();im.src=id==="suv"?"assets/cars3d/show/suv.webp?v=1":"assets/cars3d/show/"+id+".webp";return im;});   // car pictures ready before the sheet opens
   const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(!pr.seen){S.coach=0;RWUI.coachShow(S);}};
 RWUI.unbind=function(S){};
@@ -245,6 +245,7 @@ function mini(S){const cv=$$("rwMini");if(!cv||!S.mapImg)return;const x=cv.getCo
   // garage (G) and petrol (P): in range as a square; the nearest one waits at the edge when it is needed
   for(const kd of["garage","fuel"]){let b=null,bd=1e9;for(const Y of S.W.svc||[])if(Y.kind===kd){const d=Math.hypot(Y.x-px,Y.z-pz);if(d<bd){bd=d;b=Y;}}if(!b)continue;const need=kd==="fuel"?S.car.fuel<0.25:RWS.dmgLevel(S.car.dmg)>1;if(bd>R*0.86&&!need)continue;const k=bd>R*0.86?R*0.86/bd:1,a=yaw+Math.PI,ux=(b.x-px)*k*K*sc,uz=(b.z-pz)*k*K*sc,qx=ux*Math.cos(a)-uz*Math.sin(a),qy=ux*Math.sin(a)+uz*Math.cos(a);
     x.setTransform(1,0,0,1,c+qx,c+qy);x.fillStyle=kd==="fuel"?"#a5382a":"#1f5f6b";x.strokeStyle="#fff";x.lineWidth=2;x.fillRect(-12,-12,24,24);x.strokeRect(-12,-12,24,24);x.fillStyle="#fff";x.font="700 18px system-ui,-apple-system,Helvetica";x.textAlign="center";x.textBaseline="middle";x.fillText(kd==="fuel"?"P":"G",0,1);x.setTransform(1,0,0,1,0,0);}
+  if(S.Q)RWQV.mini(S,x,{px,pz,yaw,K,sc,R,c});
   x.restore();x.fillStyle=S.mode==="walk"?"#ffffff":"#ff8c00";x.beginPath();x.moveTo(c,c-13);x.lineTo(c+9,c+10);x.lineTo(c,c+5);x.lineTo(c-9,c+10);x.closePath();x.fill();x.strokeStyle="#111";x.lineWidth=1.5;x.stroke();}
 
 /* ---------- sheets ---------- */
@@ -262,14 +263,15 @@ RWUI.garage=function(S){const T=RW_TEXT,cur=S.car.id;const card=id=>{const c=RWS
 RWUI.mapOpen=function(S){const m=$$("rwMap");m.classList.add("on");const tt=$$("rwToast");if(tt)tt.classList.remove("on");S.mapOn=true;S.paused=true;S.touch={steer:0,gas:false,brake:false};RWUI.coachDone(S,1);
   const far=S.mode==="walk"&&Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z)>150;$$("rwBring").style.display=far?"flex":"none";
   const cv=$$("rwMapC"),r=cv.getBoundingClientRect(),dp=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp);const x=cv.getContext("2d"),B=S.M.bounds,K=S.mapK;
-  const top=70,pad=12,aw=r.width-pad*2,ah=r.height-top-pad-(r.width<600?222:r.width<1000?142:90),s=Math.min(aw/((B[2]-B[0])),ah/((B[3]-B[1]))),ox=pad+(aw-(B[2]-B[0])*s)/2,oy=top+(ah-(B[3]-B[1])*s)/2;
+  const top=S.Q?(r.width<600?108:92):70,pad=12,aw=r.width-pad*2,ah=r.height-top-pad-(r.width<600?222:r.width<1000?142:90),s=Math.min(aw/((B[2]-B[0])),ah/((B[3]-B[1]))),ox=pad+(aw-(B[2]-B[0])*s)/2,oy=top+(ah-(B[3]-B[1])*s)/2;
   S.mapTf={s,ox,oy};x.setTransform(dp,0,0,dp,0,0);x.fillStyle="#10131a";x.fillRect(0,0,r.width,r.height);x.drawImage(S.mapImg,ox,oy,(B[2]-B[0])*s,(B[3]-B[1])*s);
   const P2=(wx,wz)=>[ox+(wx-B[0])*s,oy+(wz-B[1])*s];
   x.fillStyle="rgba(255,255,255,.55)";x.font="600 12px system-ui,-apple-system,Helvetica";x.textAlign="center";S.M.districts.forEach(D=>{if(D.id==="ringroad"||D.id==="park"||D.id==="waterfront")return;const rr=D.rects[0],p=P2((rr[0]+rr[2])/2,(rr[1]+rr[3])/2+(D.id==="midtown"?-250:0));x.fillText(D.name,p[0],p[1]);});
   const me=S.mode==="walk"?S.walk:S.car,pm=P2(me.x,me.z);x.save();x.translate(pm[0],pm[1]);x.rotate(-(me.yaw)+Math.PI);x.fillStyle="#ff8c00";x.strokeStyle="#fff";x.lineWidth=2;x.beginPath();x.moveTo(0,-12);x.lineTo(9,10);x.lineTo(0,5);x.lineTo(-9,10);x.closePath();x.fill();x.stroke();x.restore();
   if(S.mode==="walk"){const pc=P2(S.car.x,S.car.z);x.fillStyle="#fff";x.beginPath();x.arc(pc[0],pc[1],6,0,7);x.fill();x.fillStyle="#fff";x.fillText(RW_TEXT.yourCar,pc[0],pc[1]-10);}
   const pins=$$("rwPins");pins.innerHTML=S.M.pois.filter(p=>p.kind!=="landmark").map(p=>{const q=P2(p.x,p.z);return'<button class="rw-pin'+(["bridge","stadium","ring"].includes(p.id)?" l":"")+'" data-poi="'+p.id+'" style="left:'+q[0].toFixed(1)+'px;top:'+q[1].toFixed(1)+'px" aria-label="'+ES(p.name)+'"><i></i><span>'+ES(p.name)+'</span></button>';}).join("");
-  if(S.W.svc)pins.insertAdjacentHTML("beforeend",S.W.svc.map(Y=>{const q=P2(Y.x,Y.z),n=RW_TEXT.services[Y.kind];return'<button class="rw-pin" data-svc="'+Y.kind+'" data-sid="'+Y.id+'" style="left:'+q[0].toFixed(1)+'px;top:'+q[1].toFixed(1)+'px" aria-label="'+n+'"><i>'+(Y.kind==="fuel"?"P":"G")+'</i></button>';}).join(""));
+  if(S.W.svc)pins.insertAdjacentHTML("beforeend",S.W.svc.map(Y=>{const q=P2(Y.x,Y.z),n=RW_TEXT.services[Y.kind];return'<button class="rw-pin" data-svc="'+Y.kind+'" data-sid="'+Y.id+'" style="left:'+q[0].toFixed(1)+'px;top:'+q[1].toFixed(1)+'px" aria-label="'+n+'"><i>'+(Y.kind==="fuel"?"P":Y.kind==="wash"?"W":"G")+'</i></button>';}).join(""));
+  if(S.Q)RWQV.map(S,x,P2,pins,s);
   pins.querySelectorAll("[data-svc]").forEach(b=>b.onclick=()=>RWUI.pinCard(S,b.dataset.sid));
   pins.querySelectorAll("[data-poi]").forEach(b=>b.onclick=()=>RWUI.pinCard(S,b.dataset.poi));
   const pl=$$("rwPlaces");pl.innerHTML=S.M.pois.filter(p=>p.kind!=="landmark").map(p=>'<button data-place="'+p.id+'">'+ES(p.name)+'</button>').join("");pl.querySelectorAll("[data-place]").forEach(b=>b.onclick=()=>RWUI.pinCard(S,b.dataset.place));
@@ -280,7 +282,7 @@ RWUI.pinCard=function(S,id){const p=S.M.pois.find(q=>q.id===id)||RWUI.svcPlace(S
   const sh=$$("rwSheet");sh.style.zIndex=9;$$("rwScrim").classList.remove("on");
   RWUI.openSheet(S,'<h2>'+ES(p.name)+'</h2><p class="sub">'+ES(p.line)+'</p><div class="rw-row"><button class="rw-btn" id="rwPinX">'+T.close+'</button><button class="rw-btn ac" id="rwGo">'+T.goThere+'</button></div>',el=>{$$("rwScrim").classList.remove("on");
     el.querySelector("#rwPinX").onclick=()=>{RWUI.closeSheet(S);sh.style.zIndex="";S.paused=true;};el.querySelector("#rwGo").onclick=()=>{sh.style.zIndex="";RWUI.goThere(S,p);};});};
-RWUI.goThere=function(S,p){const f=$$("rwFade");f.classList.add("on");RWUI.closeSheet(S);$$("rwMap").classList.remove("on");S.mapOn=false;
+RWUI.goThere=function(S,p){if(S.Q&&RWQV.ask(S,p))return;const f=$$("rwFade");f.classList.add("on");RWUI.closeSheet(S);$$("rwMap").classList.remove("on");S.mapOn=false;
   setTimeout(()=>{if(!window.RW||!RW.live)return;RW.teleport([p.x,p.z,p.yaw]);try{const c=S.car;const pr=(typeof P!=="undefined"&&P&&P.rw)||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{car:c.id,x:+c.x.toFixed(1),z:+c.z.toFixed(1),yaw:+c.yaw.toFixed(3)});save();}else window._rwProf=Object.assign({v:1},window._rwProf||{},{car:c.id,x:c.x,z:c.z,yaw:c.yaw});}catch(e){}
     S.paused=false;setTimeout(()=>{const e=$$("rwFade");if(e)e.classList.remove("on");},120);},260);};
 
