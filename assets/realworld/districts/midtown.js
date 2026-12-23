@@ -5,7 +5,7 @@ RW.registerDistrict({id:"midtown",name:"Lantern Quarter",*build(K){const c=K.col
   const A=K.atlas(shops,["#1f6b4a","#8a2f2f","#2b4f8a","#6b4a7a","#a8641e","#2f6f6f"],"#ffffff",256,64);
   const aw=[c("#c8402e"),c("#2f7d5b"),c("#2f5fa8"),c("#d29a1e"),c("#7a4f9a")],stripe=c("#f4efe4");
   let k=0;
-  for(const b of D.blds){const[cx,cz,w,d,h]=b;if(h>60)continue;
+  if(!K.real)for(const b of D.blds){const[cx,cz,w,d,h]=b;if(h>60)continue;   // the real city builds its own shopfronts, awnings and names
     // shop front on the face that looks at the nearest street (north or south side of the block)
     const faces=[[0,d/2,0],[0,-d/2,Math.PI]];
     for(const[fx,fz,ry]of faces){const z=cz+fz,sgn=Math.sign(fz);if(K.rng()<0.35)continue;const n=Math.max(1,Math.floor(w/14));

@@ -137,7 +137,11 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
   const dg=$$("rwDrag");guard(dg);on(dg,"pointerdown",ev=>{try{dg.setPointerCapture(ev.pointerId);}catch(e){}S.camDrag={id:ev.pointerId,x:ev.clientX};});on(dg,"pointermove",ev=>{if(!S.camDrag||S.camDrag.id!==ev.pointerId)return;S.cy-=(ev.clientX-S.camDrag.x)*0.008;S.camDrag.x=ev.clientX;});
   ["pointerup","pointercancel"].forEach(t=>on(dg,t,()=>{S.camDrag=null;}));
   // buttons react on pointerup (one thumb can hold gas while the other taps)
-  const tap=(id,f)=>{const el=$$(id);if(!el)return;guard(el);on(el,"click",ev=>{ev.preventDefault();GPA.init();f(ev);});};
+  const tap=(id,f)=>{const el=$$(id);if(!el)return;guard(el);
+    // touch: guard() cancels touchstart, so a phone never sends "click" - act on pointerup inside the button (works while the other thumb holds Gas). Mouse and keyboard: click.
+    let pid=null;on(el,"pointerdown",ev=>{if(ev.pointerType!=="mouse")pid=ev.pointerId;});on(el,"pointercancel",()=>{pid=null;});
+    on(el,"pointerup",ev=>{if(pid===null||ev.pointerId!==pid)return;pid=null;const r=el.getBoundingClientRect();if(ev.clientX<r.left-12||ev.clientX>r.right+12||ev.clientY<r.top-12||ev.clientY>r.bottom+12)return;ev.preventDefault();el._tapT=performance.now();GPA.init();f(ev);});
+    on(el,"click",ev=>{ev.preventDefault();if(performance.now()-(el._tapT||-1e4)<600)return;GPA.init();f(ev);});};
   tap("rwQuit",()=>RWUI.leaveSheet(S));tap("rwMapB",()=>RWUI.mapOpen(S));tap("rwCarsB",()=>RWUI.garage(S));tap("rwOutB",()=>RWUI.outIn(S));tap("rwInB",()=>RWUI.outIn(S));
   tap("rwMute",()=>{GPA.init();GPA.setMute(!GPA.muted);if(typeof P!=="undefined"&&P){P.gpMute=GPA.muted;try{save();}catch(e){}}$$("rwMute").innerHTML=GPA.muted?IC.mute:IC.snd;});
   tap("rwCam",()=>{const o=["chase","far","hood"];S.camMode=o[(o.indexOf(S.camMode)+1)%3];RWUI.toast(S,{chase:"Chase view",far:"Far view",hood:"Hood view"}[S.camMode]);});

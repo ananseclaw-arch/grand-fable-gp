@@ -16,8 +16,13 @@ const RW_CARS={
   falcon:{id:"falcon",name:"Rosso Falcon",kind:"Supercar",top:262,a0:7.4,len:4.65,w:2.15,wb:2.7,grip:1.0,roll:0.9,cam:{h:2.5,d:7.0,look:1.0}},
   shogun:{id:"shogun",name:"Shogun GT",kind:"Grand tourer",top:255,a0:6.4,len:4.62,w:1.93,wb:2.7,grip:1.0,roll:1.0,cam:{h:2.6,d:7.0,look:1.0}},
   kente:{id:"kente",name:"Black Star Kente",kind:"Sports car",top:258,a0:7.0,len:4.55,w:2.07,wb:2.7,grip:1.0,roll:1.0,cam:{h:2.6,d:7.0,look:1.0}},
+  // open-wheel racers (job 1223-0821): sizes from the models' fleet.json, tops from the racing game's own list
+  ember:{id:"ember",name:"Ember GP",kind:"Open-wheel racer",top:278,a0:7.8,len:5.66,w:2.04,wb:3.4,grip:1.0,roll:0.45,cam:{h:2.35,d:7.3,look:0.85}},
+  tide:{id:"tide",name:"Tide GP",kind:"Open-wheel racer",top:275,a0:7.6,len:5.40,w:2.06,wb:3.4,grip:1.0,roll:0.45,cam:{h:2.35,d:7.3,look:0.85}},
+  formula:{id:"formula",name:"Volta Formula",kind:"Open-wheel racer",top:269,a0:7.5,len:5.36,w:2.04,wb:3.4,grip:1.0,roll:0.45,cam:{h:2.35,d:7.3,look:0.85}},
 };
-const RW_CAR_ORDER=["suv","falcon","shogun","kente"];
+const RW_CAR_ORDER=["falcon","ember","tide","formula","kente","shogun"];   // the racing game's own six (job 1223-0821); the SUV stays above for old saves + physics tests only
+function rwCarId(id){return RW_CAR_ORDER.indexOf(id)>=0?id:"falcon";}   // saved SUV (or anything unknown) -> Rosso Falcon
 
 /* ---------- polylines ---------- */
 function makePath(pts){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return{pts,cum,len:cum[cum.length-1]};}
@@ -346,7 +351,7 @@ function route(W,ax,az,bx,bz){let na=0,nb=0,da=1e9,db=1e9;W.nodes.forEach(N=>{co
 function reachable(W,start){const seen=new Set([start]),st=[start];while(st.length){const c=st.pop();for(const ei of W.nodes[c].edges){const E=W.edges[ei],o=E.a===c?E.b:E.a;if(!seen.has(o)){seen.add(o);st.push(o);}}}return seen;}
 function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(x>=r[0]&&x<=r[2]&&z>=r[1]&&z<=r[3])return D;return M.districts[M.districts.length-1];}
 
-const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
+const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,rwCarId,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
   pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;

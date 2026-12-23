@@ -2,8 +2,8 @@
    the big wheel (turns once every 90 s), the lighthouse, a few moored boats, south-bank pavilions. Quay/railing colliders are in rw_map.js. */
 RW.registerDistrict({id:"waterfront",name:"Harbour Walk",*build(K){const c=K.col,vc=K.mt.vc,R=K.M.river,B=K.M.koraBridge;
   // boardwalk on the north bank (between the drive and the quay) + lamp posts
-  K.box("deck",vc,0,0,(732+R[1])/2,1200,0.08,(R[1]-732)/2,c("#a47c55"));
-  for(let x=-1190;x<1190;x+=3.2)K.box("deck",vc,x,0.08,(732+R[1])/2,0.04,0.01,(R[1]-732)/2,c("#7d5c3d"));
+  K.box("deck",vc,0,0,(732+R[1])/2,1200,K.real?0.17:0.08,(R[1]-732)/2,c(K.real?"#86705a":"#a47c55"));
+  for(let x=-1190;x<1190;x+=K.real?0.8:3.2)K.box("deck",vc,x,K.real?0.17:0.08,(732+R[1])/2,K.real?0.018:0.04,K.real?0.004:0.01,(R[1]-732)/2,c(K.real?"#3a2c20":"#7d5c3d"));
   yield;K.drawRails();yield;
   // Kora Bridge: two towers (one per bank), suspension cables, deck sides + girder
   const steel=c("#e7e5df"),grey=c("#b8b6b0"),hw=B.hw;
@@ -13,7 +13,7 @@ RW.registerDistrict({id:"waterfront",name:"Harbour Walk",*build(K){const c=K.col
   for(const s of[-1,1]){let prev=null;for(let z=B.z0;z<=B.z1+0.1;z+=10){const t1=R[1]+12,t2=R[3]-12;let y;if(z<t1)y=K.heightAt(s*0,z)+2+(top-2-K.heightAt(0,z))*Math.pow((z-B.z0)/(t1-B.z0),1.6);else if(z>t2)y=K.heightAt(0,z)+2+(top-2-K.heightAt(0,z))*Math.pow((B.z1-z)/(B.z1-t2),1.6);else{const u=(z-t1)/(t2-t1);y=top-(top-K.heightAt(0,(t1+t2)/2)-4)*(1-Math.pow(2*u-1,2));}
       const x=s*(hw+1.2);if(prev)K.seg("cab",vc,prev[0],prev[1],prev[2],x,y,z,0.25,c("#e8e4dc"));prev=[x,y,z];
       const yd=K.heightAt(0,z);if(y-yd>2.5)K.seg("cab",vc,x,yd+1,z,x,y,z,0.07,c("#e8e4dc"));}}
-  for(let z=B.z0;z<B.z1;z+=10){const y=K.heightAt(0,z+5);const yl=Math.min(K.heightAt(0,z),K.heightAt(0,z+10),y);K.box("br",vc,0,yl-1.9,z+5,hw,1.5,5.05,grey);for(const s of[-1,1])K.box("br",vc,s*(hw+0.1),yl-1.9,z+5,0.2,1.6,5.05,steel);}
+  for(let z=B.z0;z<B.z1;z+=10){const y=K.heightAt(0,z+5);const yl=Math.min(K.heightAt(0,z),K.heightAt(0,z+10),y);K.box("br",vc,0,yl-1.9,z+5,hw,1.5,5.05,grey);for(const s of[-1,1])K.box("br",vc,s*(hw+0.1),yl-1.9,z+5,0.2,K.real?1.5:1.6,5.05,steel);}
   yield;
   // the big wheel: a rotating group (tick below)
   const W0=K.M.pois.find(p=>p.id==="wheel"),T=K.T,g=new T.Group();g.name="rwWheel";g.position.set(W0.x,27,W0.z);

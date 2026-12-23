@@ -3,11 +3,12 @@
 RW.registerDistrict({id:"downtown",name:"Skyline District",*build(K){const c=K.col,vc=K.mt.vc,fac=K.mt.fac;
   // Fable Tower: square base, two setbacks, a stepped crown and a spire (about 320 m)
   const fx=100,fz=-195,glass=c("#6f8aa6"),frame=c("#d9dde2");
-  const tw=K.geo("tower",K.std("#ffffff",0.25,0.35,{vertexColors:true}));
+  if(K.real){K.vols([[24,0,150],[19,150,90],[14,240,45],[10,285,12],[7,297,10],[4.5,307,8]].map(([h,y,dy],i)=>({cx:fx,cz:fz,hx:h,hz:h,y,h:dy,tile:"glassA",ground:i===0,front:true,cor:0.35,par:1.4,belt:i<3?8:0,units:0,col:[0.95,1.0,1.05]})));K.box("mast",vc,fx,315,fz,0.6,36,0.6,frame);}
+  else{const tw=K.geo("tower",K.std("#ffffff",0.25,0.35,{vertexColors:true}));
   [[24,0,150],[19,150,90],[14,240,45],[10,285,12],[7,297,10],[4.5,307,8]].forEach(([h,y,dy])=>K.box("tower",tw.mat,fx,y,fz,h,dy,h,glass));
   [[24.3,0],[19.3,150],[14.3,240]].forEach(([h,y])=>{for(let k=0;k<4;k++)K.box("tower",tw.mat,fx+[-1,1,-1,1][k]*h,y,fz+[-1,-1,1,1][k]*h,0.8,y===0?150:y===150?90:45,0.8,frame);});
   K.box("tower",tw.mat,fx,315,fz,0.6,36,0.6,frame);
-  for(let y=6;y<300;y+=24)K.box("tower",tw.mat,fx,y,fz,y<150?24.2:y<240?19.2:14.2,0.5,y<150?24.2:y<240?19.2:14.2,frame);
+  for(let y=6;y<300;y+=24)K.box("tower",tw.mat,fx,y,fz,y<150?24.2:y<240?19.2:14.2,0.5,y<150?24.2:y<240?19.2:14.2,frame);}
   // tower plaza: pale stone + planters
   K.box("plaza",vc,fx,0,fz,60,0.04,48,c("#cfc7b8"));for(const[a,b]of[[-42,-34],[42,-34],[-42,34],[42,34]]){K.box("plaza",vc,fx+a,0,fz+b,4,0.7,4,c("#8d8578"));}
   yield;

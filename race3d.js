@@ -2023,14 +2023,17 @@ function gpSmoke(T,scene,n,tex,fog){
 const GP_TRAFFIC_SRC="assets/cars3d/traffic.glb?v=2";
 /* job 1220-1212: Real World (open city). Its code lives in assets/realworld/ and is loaded only when the player opens it, so the race tracks never run it.
    gpRealWorld() is called from a tap (picker card, showroom button, app home), which is what iOS needs to allow sound. */
-const GP_RW={v:1,dir:"assets/realworld/"};
+const GP_RW={v:2,dir:"assets/realworld/"};
 function gpRealWorld(){
   if(typeof GPN!=="undefined"&&GPN)gpnLeave();clearTimers();closeOverlay();showAnanseCorner(false);gpStop();gpCss();gpFzCss();
   GPA.init();GPM.arm();if(GPA.ctx&&GPA.ctx.state==="running")GPM.raceStart();else if(GPA.ctx&&GPA.ctx.resume)GPA.ctx.resume().then(()=>GPM.raceStart(),()=>{});
-  app.innerHTML='<div class="fadein center" id="rwLoad" data-gp style="padding-top:20vh"><div class="ananse-wrap">'+ananseSVG(100,"idle")+'</div><h2 style="color:#fff">Heading to Fable City…</h2><p class="muted" style="color:#ffd2e6">Loading Real World…</p></div>';
+  app.innerHTML='<div class="fadein center" id="rwLoad" data-gp style="padding-top:20vh"><div class="ananse-wrap">'+ananseSVG(100,"idle")+'</div><h2 style="color:#fff">Heading to Fable City…</h2><p class="muted" style="color:#ffd2e6">Loading Real World… <b id="rwPct"></b></p><div style="width:min(320px,70vw);height:8px;margin:14px auto 0;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden"><div id="rwBar" style="height:100%;width:0;background:#ffd9ad;border-radius:4px;transition:width .2s"></div></div></div>';
   const ld=f=>new Promise((res,rej)=>{const e=document.createElement("script");e.src=GP_RW.dir+f+"?v="+GP_RW.v;e.async=false;e.onload=res;e.onerror=rej;document.head.appendChild(e);});
-  if(!window._gpRwP)window._gpRwP=loadThree().then(()=>ld("rw_sim.js")).then(()=>ld("rw_map.js")).then(()=>ld("rw_ui.js")).then(()=>ld("rw.js"));
-  window._gpRwP.then(()=>{if(!$("rwLoad"))return;try{RW.start();}catch(e){console.error(e);try{RW.stop();}catch(x){}toast("Real World hit a problem. Back to the tracks.");renderCircuits();}},
+  if(!window._gpRwP)window._gpRwP=loadThree().then(()=>ld("rw_sim.js")).then(()=>ld("rw_map.js")).then(()=>ld("rw_ui.js")).then(()=>ld("rw.js")).then(()=>ld("rw_real.js")).then(()=>ld("rw_city.js"));
+  const bar=v=>{const b=$("rwBar"),t=$("rwPct");if(b)b.style.width=Math.round(v*100)+"%";if(t)t.textContent=Math.round(v*100)+"%";};
+  // the real-city pictures (about 6 MB, once): shown as a bar; if they cannot load, the simpler city opens instead
+  const city=()=>window.RWR&&RWR.want()?RWR.load(bar).catch(e=>{console.warn("city pictures",e);toast("Fable City opened in simple mode. Check the Wi-Fi for the full look.");}):null;
+  window._gpRwP.then(city).then(()=>{if(!$("rwLoad"))return;try{RW.start();}catch(e){console.error(e);try{RW.stop();}catch(x){}toast("Real World hit a problem. Back to the tracks.");renderCircuits();}},
     ()=>{window._gpRwP=null;if(!$("rwLoad"))return;toast("Real World could not load. Check the Wi-Fi and try again.");renderCircuits();});}
 const GP_TRAFFIC_DIM={sedan:{w:1.8,len:4.6,mass:0.75},hatch:{w:1.75,len:4.0,mass:0.7},taxi:{w:1.8,len:4.6,mass:0.75},ghtaxi:{w:1.8,len:4.6,mass:0.75},van:{w:1.95,len:5.0,mass:0.9},trotro:{w:2.0,len:5.6,mass:0.95},bus:{w:2.5,len:10.5,mass:1.3}};
 const GP_TRAFFIC_PAINT={sedan:["#2f5fb8","#c9ccd2","#1d1f24","#8a1c22","#e8e8e8","#4f6d3a","#b9a58a"],hatch:["#c23b2b","#f2f2f2","#2a7fd6","#f2a91c","#3b3d42"],taxi:["#f2c21b"],

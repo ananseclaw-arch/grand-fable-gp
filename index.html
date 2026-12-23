@@ -52,10 +52,14 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 <body>
 <div id="app"></div>
 <script src="app-shim.js"></script>
-<script src="race3d.js"></script>
 <script>
-/* boot: title screen; offline cache via this app's own service worker (scope ./, caches named gfgp-*) */
-renderHome();
+/* boot: never show the title until the main game file has really arrived; retry if the connection drops */
+(function(){let n=0;const msg=t=>{app.innerHTML='<div class="center" style="padding-top:30vh"><h2>'+t+'</h2></div>';};
+function again(){msg('The game did not finish downloading.<br><br><button class="btn" id="gfRetry">Try again</button>');document.getElementById("gfRetry").onclick=()=>location.reload();}
+function go(){n++;msg(n>1?"Slow connection, trying again ("+n+" of 3)":"Loading the game");let done=false;const s=document.createElement("script");s.src="race3d.js?try="+n;
+ const fail=()=>{if(done)return;done=true;clearTimeout(t);s.remove();n<3?go():again();};const t=setTimeout(()=>{if(!done)again();},30000);   /* stalled: offer the button; a late arrival still opens the title */
+ s.onerror=fail;s.onload=()=>{if(done)return;done=true;clearTimeout(t);if(typeof gpRealWorld!=="function")return again();renderHome();};document.head.appendChild(s);}
+go();})();
 if("serviceWorker" in navigator&&location.protocol!=="file:"){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{});});}
 </script>
 </body>

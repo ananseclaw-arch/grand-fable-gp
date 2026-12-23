@@ -1,0 +1,5 @@
+basis_transcoder.js / basis_transcoder.wasm: Basis Universal, Copyright Binomial LLC, Apache License 2.0
+  https://github.com/BinomialLLC/basis_universal  https://www.apache.org/licenses/LICENSE-2.0
+  Build distributed with three.js r160, Copyright 2010-2023 three.js authors, MIT License.
+Sky, asphalt, concrete, brick, stucco, stone, grass, bark and leaf photos: Poly Haven (polyhaven.com), CC0.
+Everything else in this folder: our own work.
