@@ -226,19 +226,43 @@ function airStep(W,car,yf,yr,dt,ev){const g=(yf+yr)/2,A=car.air;
   if(A.y<=g&&A.vy<0){const d=Math.hypot(car.x-A.x,car.z-A.z);car.air=null;car.gy=g;emit(W,{k:"land",t:A.t,dist:d,id:A.id});return;}
   car.y=A.y;car.pitch=A.p*clamp(A.vy/Math.max(1,AIR.vy),-0.6,1);}
 const NOPED={steer:0,gas:0,brake:0,easy:1};
+/* ---------- steering feel + gears (job 1224-0840). Used only when the player's controls send inp.feel / inp.gear; without them the car drives as before ----------
+   steer -1..1 is how far the wheel is turned. feelCurve = share of the possible turn: soft near the middle, softer still at speed, all of it at full wheel. */
+const FEEL=[{L:0.34,Lv:0.17,p:2.3,pv:0.6,on:3.2,onv:1.5},{L:0.5,Lv:0.15,p:2,pv:0.3,on:3.4,onv:1.0},null];   // 0 calm, 1 normal, 2 quick (= the curve before the wheel)
+function feelCurve(k,m,f){const F=FEEL[f],h=clamp((m-20)/40,0,1);if(!F)return Math.pow(k,1.3-0.15*clamp((m-20)/30,0,1));const L=F.L-F.Lv*h;return L*k+(1-L)*Math.pow(k,F.p+F.pv*h);}
+function feelInv(y,m,f){let a=0,b=1;for(let i=0;i<22;i++){const c=(a+b)/2;if(feelCurve(c,m,f)<y)a=c;else b=c;}return(a+b)/2;}
+function feelRate(m,f){const F=FEEL[f];return F?F.on-F.onv*clamp((m-15)/45,0,1):2.6+0.5*clamp((m-15)/25,0,1)-0.5*clamp((m-40)/60,0,1);}
+/* lane help: the straight lane the car is in (looked up 10 times a second), or null in bends, on side ways, slow or in reverse */
+function laneHelp(W,car){const v=car.v;if(v*MPH<14)return null;const q=nearestLanePoint(W,car.x,car.z),o=car.help;
+  if(!q||q.d>2.6){if(!o)return null;o.left-=v*0.1;return o.left>0?o:null;}   // over a junction: keep the line for a few metres
+  const P=q.L.path,b=pathAt(P,Math.min(P.len,q.s+Math.max(12,v*1.3))),a=pathAt(P,Math.max(0,q.s-4));if(a.dx*b.dx+a.dz*b.dz<0.9988)return null;
+  const f=Math.cos(q.yaw-car.yaw)<0?-1:1,dx=Math.sin(q.yaw)*f,dz=Math.cos(q.yaw)*f;return{x:q.x,z:q.z,dx,dz,yaw:Math.atan2(dx,dz),left:34};}
+function helpYaw(car,st){const h=car.help,k=1-Math.abs(st)/0.16;if(!h||k<=0||Math.abs(car.steer)>0.22)return 0;const e=angWrap(h.yaw-car.yaw);if(Math.abs(e)>0.24)return 0;
+  const lat=(car.x-h.x)*h.dz-(car.z-h.z)*h.dx;return k*clamp((e-clamp(lat*0.03,-0.04,0.04))*1.6,-0.11,0.11);}   // + yaw is toward +lat, so a car that sits to that side is eased back
+/* D / STOP / R: gear 1, 0, -1. A gear against the way the car rolls brakes to a stop first, softly in and softly out */
+function gearStep(car,inp,dt,E){const G=inp.gear,sp=Math.abs(car.v),back=G*car.v<0,hold=G===0||back||(car.gw||0)>0,gas=E.gas,brk=E.brk;car.revT=0;if(back)car.gw=0.2;else if(car.gw>0)car.gw-=dt;   // stands still for a moment before it goes the other way
+  car.gb=hold&&sp>0?Math.min(1,(car.gb||0)+dt*3):0;
+  let dec=hold?(5.5+0.07*sp)*car.gb*E.slip*Math.min(1,0.3+sp*0.45):0;if(brk>0.05)dec=Math.max(dec,10.8*brk*(E.g<1?0.8:1)*E.slip);
+  if(dec>0){car.v-=Math.sign(car.v)*Math.min(sp,dec*dt);car.brakeOn=true;}
+  else if(G===0)car.brakeOn=true;
+  else if(G<0){if(gas>0.05)car.v=Math.max(-ms(15),car.v-3.0*gas*dt);else car.v=Math.min(0,car.v+1.2*dt);}
+  else{let a=gas>0.05?E.a0*gas*(1-Math.pow(Math.max(0,car.v)/E.vt,6)):-(0.7+0.00025*car.v*car.v);if(E.g<1)a-=1.5+0.004*car.v*car.v;car.v=Math.max(0,car.v+a*dt);}
+  if(car.v>E.top)car.v=E.soft?Math.max(E.top,car.v-7*dt):E.top;car.rev=car.v<-0.01||(G<0&&car.v<=0.05);}
 function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;let ev=0;car.acc=(car.acc||0)+dt;if(W.ramps){rampUse(W,car,spec);if(car.air)inp=NOPED;}
+  if(inp.help){car.helpT=(car.helpT||0)-dt;if(car.helpT<=0){car.helpT=0.1;car.help=inp.gear===1&&!car.air?laneHelp(W,car):null;}}else car.help=null;
   while(car.acc>=H){car.acc-=H;ev=Math.max(ev,carSub(W,car,spec,inp,H));}
   // height + pitch from the front/rear axle
   const f=[Math.sin(car.yaw),Math.cos(car.yaw)],h2=spec.wb/2,yf=heightAt(W,car.x+f[0]*h2,car.z+f[1]*h2),yr=heightAt(W,car.x-f[0]*h2,car.z-f[1]*h2);car.y=(yf+yr)/2;car.pitch=Math.atan2(yf-yr,spec.wb);if(W.ramps)airStep(W,car,yf,yr,dt,ev);
   return ev;}
 function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfaceAt(W,car.x,car.z),g=surf==="grass"?0.7:1;car.surf=surf;
-  const gas=clamp(inp.gas||0,0,1),brk=clamp(inp.brake||0,0,1),st=clamp(inp.steer||0,-1,1);
-  if(inp.easy){const back=st===0||st*car.steer<0,r=back?5.5:2.6+0.5*clamp((m-15)/25,0,1)-0.5*clamp((m-40)/60,0,1);car.steer+=clamp(st-car.steer,-r*dt,r*dt);}   // player: the wheel winds on (slower at speed) and springs back fast; a tap is a nudge
+  const FL=inp.feel,gas=inp.gear===0?0:clamp(inp.gas||0,0,1),brk=clamp(inp.brake||0,0,1),st=clamp(inp.steer||0,-1,1);
+  if(inp.easy){const back=st===0||st*car.steer<0,r=back?5.5:FL!=null?feelRate(m,FL):2.6+0.5*clamp((m-15)/25,0,1)-0.5*clamp((m-40)/60,0,1);car.steer+=clamp(st-car.steer,-r*dt,r*dt);}   // player: the wheel winds on (slower at speed) and springs back fast; a tap is a nudge
   else car.steer+=(st-car.steer)*Math.min(1,dt*(Math.abs(st)>Math.abs(car.steer)?5:8));
   const hv=dmgHeavy(car.dmg),wet=W.wet||0,dry=car.fuel!=null&&car.fuel<=0;let top=spec.top/MPH*(1-0.20*hv);if(dry)top=Math.min(top,ms(25));const vt=top*1.02,slip=1-0.30*wet,a0=spec.a0*(1-0.22*hv);let a=0;car.brakeOn=false;car.simT=(car.simT||0)+dt;
   if(car.fuel!=null)car.fuel=Math.max(0,car.fuel-dt*(Math.abs(car.v)>0.3?0.00022:0.00004)-dt*gas*0.0010);   // about 13 minutes flat out; empty = slow (25 mph), never stopped
   if(hv>0.25&&car.v>4)car.steer=clamp(car.steer+car.dmg.pull*(hv-0.15)*0.045*Math.min(1,dt*8),-1,1);   // a bent car pulls a little to one side
-  if(car.rev){   // reverse gear: BRAKE drives backwards (max 15 mph), GAS brakes back to a stop and drops into drive
+  if(inp.gear!=null)gearStep(car,inp,dt,{gas,brk,g,slip,a0,vt,top,soft:dry||hv});
+  else if(car.rev){   // reverse gear: BRAKE drives backwards (max 15 mph), GAS brakes back to a stop and drops into drive
     if(gas>0.05){a=car.v<0?10.8*gas:0;car.brakeOn=true;if(car.v>=-0.2){car.rev=false;car.v=Math.max(car.v,0);}}
     else if(brk>0.05){a=-3.0*brk;if(car.v<-ms(15))a=0;}else a=car.v<0?1.2:0;
     car.v+=a*dt;if(car.v<-ms(15))car.v=-ms(15);if(!car.rev&&car.v<0)car.v=0;}
@@ -252,7 +276,7 @@ function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfa
   // steering: lock falls with speed; lateral accel capped by grip (understeer push, never a spin)
   const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/spec.wb,amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
   let yr=clamp(want,-cap,cap);
-  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/spec.wb,cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1))*full;}   // half a turn of the wheel = a gentle bend, not all the grip at once
+  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/spec.wb,cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*(FL!=null?feelCurve(Math.abs(car.steer),m,FL):Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1)))*full;if(inp.help)yr+=helpYaw(car,st);}   // half a turn of the wheel = a gentle bend, not all the grip at once
 car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);
   car.yaw=angWrap(car.yaw+car.yawRate*dt);
   const nx=car.x+Math.sin(car.yaw)*car.v*dt,nz=car.z+Math.cos(car.yaw)*car.v*dt;car.dist+=Math.hypot(nx-car.x,nz-car.z);car.x=nx;car.z=nz;
@@ -490,7 +514,7 @@ function reachable(W,start){const seen=new Set([start]),st=[start];while(st.leng
 function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(x>=r[0]&&x<=r[2]&&z>=r[1]&&z<=r[3])return D;return M.districts[M.districts.length-1];}
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,rwCarId,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
-  penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
+  penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,feelCurve,feelInv,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
   pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,svcAt,lifeInit,lifeStep,emit,rmStatic,inZone,AIR};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);

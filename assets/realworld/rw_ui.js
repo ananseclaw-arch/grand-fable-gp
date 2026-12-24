@@ -8,12 +8,13 @@ const RW_TEXT={
   carsTitle:"Pick a car",carsSub:"Swap any time and keep driving from here",nowDriving:"Now driving ",loadFail:"That car didn't load, try again",loading:"Loading…",
   sig:{r:"Stop",y:"Slow",g:"Go"},
   mapTitle:"Fable City",goThere:"Go there",close:"Close",bring:"Bring my car here",youAre:"You",yourCar:"Your car",
-  coach:["Hold Gas to drive. Steer with the arrows.","Tap Map to pick a place to go.","Stop, then tap Get out to walk."],gotIt:"Got it",
+  coach:["Hold Gas to drive. Turn the wheel to steer.","Tap Map to pick a place to go.","Stop, then tap Get out to walk."],coach0a:"Hold Gas to drive. Steer with the arrows.",gotIt:"Got it",
   getOutSlow:"Slow down to get out",
-  fix:"Fix car",reverse:"Reverse",revHint:"Reverse!",fwdHint:"Drive forward!",limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Stop in the yellow box and your car is fixed. It is free.",fuel:"Stop beside the pumps and the tank fills up. It is free."},
+  fix:"Fix car",reverse:"Reverse",revHint:"Tap R, then Gas",fwdHint:"Tap D, then Gas",gasHint:"Hold Gas",stopHint:"Tap D to drive",
+  gears:{d:"Drive",stop:"STOP",r:"Reverse"},ctl:{open:"Steering settings",title:"Steering",how:"Steer with",wheel:"Wheel",arrows:"Arrows",feel:"Steering feel",feels:["Calm","Normal","Quick"],lane:"Lane help",on:"On",off:"Off",laneSub:"Keeps the car straight on a straight road when you let go.",keys:"Keyboard: 1 drive, 2 stop, 3 reverse.",done:"Done",fresh:"You have a steering wheel now. Turn it with your thumb."},limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Stop in the yellow box and your car is fixed. It is free.",fuel:"Stop beside the pumps and the tank fills up. It is free."},
   weather:{auto:"Weather changes by itself",sun:"Sunny day",rain:"Rain: brake earlier",dusk:"Evening: headlights on"},
   life:{fixed:"Good as new",full:"Tank full",low:"Fuel is low. Look for the red P on the map.",empty:"Tank empty. The car still rolls slowly, so head for a petrol station.",speed:"The limit here is #. Ease off a little.",red:"That light was red. Wait for green next time.",goodstop:"Nice stop at the red light",park:"Neat parking",hole:"Pothole! Steer round the next one."},mph:"mph",rev:"R"};
-const IC={map:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+const IC={wheel:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 10.5l6.3.8M20.6 10.5l-6.3.8M12 14.4V21" fill="none" stroke="currentColor" stroke-width="2"/></svg>',map:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   car:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3l2-5h12l2 5v3z M3 15h18v3H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="18" r="1.6" fill="currentColor"/><circle cx="16.5" cy="18" r="1.6" fill="currentColor"/></svg>',
   walk:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2" fill="currentColor"/><path d="M12 7l-3 5 3 2-1 7 M12 7l3 4 3 1 M10 12l-3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   door:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5l9-2v18z M14 6h5v14h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="12" r="1.2" fill="currentColor"/></svg>',
@@ -117,16 +118,46 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 @media (min-width:900px){.rw-stat{top:calc(222px + var(--st));width:150px}.rw-lim{bottom:calc(320px + var(--sb));width:54px;height:66px}.rw-lim b{font-size:29px}.rw-sheet{left:auto;top:0;width:400px;max-height:none;border-radius:22px 0 0 22px;border-top:0;border-left:1px solid var(--ln);transform:translateX(105%);padding-top:calc(18px + var(--st))}.rw-sheet .grab{display:none}
   #rwMini{width:150px;height:150px}#rwDial{width:150px;height:150px;bottom:calc(160px + var(--sb))}.rw-k{width:92px;height:92px}.rw-k.gas{width:104px;height:136px}}
 @media (max-height:500px){#rwDial{bottom:calc(12px + var(--sb));right:calc(230px + var(--sr));width:104px;height:104px}#rwMini{width:84px;height:84px}.rw-k{width:68px;height:68px}.rw-k.gas{width:80px;height:96px}.rw-chip{top:calc(10px + var(--st))}}
+/* steering wheel + gear switch (job 1224-0840) */
+#rw{--wh:min(168px,calc(100vw - 210px))}
+#rwWh{position:absolute;left:calc(12px + var(--sl));bottom:calc(16px + var(--sb));width:var(--wh);height:var(--wh);pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}
+#rwWh .mk{fill:#ff8c00}#rwWh .rim{stroke:#1b1e26}#rwWh.on .rim{stroke:#2c313d}#rwWh.on .edge{stroke:rgba(255,255,255,.75)}
+.rw-arw #rwWh{display:none}#rw:not(.rw-arw) .rw-pad.l{display:none}
+.rw-gear{position:absolute;right:calc(12px + var(--sr));bottom:calc(142px + var(--sb));width:174px;height:56px;display:flex;gap:4px;padding:4px;box-sizing:border-box;border-radius:16px;background:rgba(20,23,31,.82);border:1px solid var(--ln);touch-action:none}
+#rw .rw-g{flex:1 1 0;min-width:0;border:0;border-radius:12px;padding:0;background:transparent;color:#d5d8e0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:none}
+.rw-g b{font-size:22px;line-height:1;font-weight:800}.rw-g small{font-size:11px;line-height:1.1;font-weight:600}.rw-g[data-g="0"]{flex-grow:1.12!important}.rw-g[data-g="0"] b{font-size:18px}
+#rw .rw-g.sel{color:#fff}#rw .rw-g.sel[data-g="1"]{background:#1f8748}#rw .rw-g.sel[data-g="0"]{background:#cc2f28}#rw .rw-g.sel[data-g="-1"]{background:#2b6cc4}
+#rw .rw-g.want{background:#ff8c00;color:#1a1206;box-shadow:inset 0 0 0 2px #fff}
+#rw .rw-g.wait{background:rgba(255,255,255,.16);color:#fff}
+.rw-seg3{display:flex;gap:4px;padding:4px;border-radius:14px;background:#20242e;border:1px solid var(--ln);margin:6px 0 14px}#rw .rw-seg3 button{flex:1;height:48px;border:0;border-radius:10px;background:transparent;color:#d5d8e0;font-size:16px;font-weight:600}#rw .rw-seg3 button.on{background:#f4f1ea;color:#15171a}
+.rw-lab{font-size:15px;font-weight:600;color:#fff}.rw-lab+.sub{margin:2px 0 0!important}.rw-sheet .rw-kb{display:none}@media (hover:hover) and (pointer:fine){.rw-sheet .rw-kb{display:block}}
+@media (max-width:699px) and (min-height:501px){#rwDial{bottom:calc(206px + var(--sb))}.rw-lim{right:calc(146px + var(--sr));bottom:calc(262px + var(--sb))}.rw-pill{left:calc(12px + var(--sl));transform:none;bottom:calc(200px + var(--sb));padding:0 16px}.rw-hint{bottom:calc(338px + var(--sb))}}
+@media (min-width:700px) and (min-height:501px){#rw{--wh:236px}.rw-k{width:92px;height:92px}.rw-k.gas{width:104px;height:136px}.rw-gear{right:calc(230px + var(--sr));bottom:calc(16px + var(--sb));width:88px;height:228px;flex-direction:column}.rw-g b{font-size:30px}.rw-g[data-g="0"] b{font-size:22px}.rw-g small{font-size:13px}#rwDial{bottom:calc(164px + var(--sb))}}
+@media (min-width:700px) and (max-width:899px) and (min-height:501px){.rw-lim{bottom:calc(300px + var(--sb))}.rw-hint{bottom:calc(268px + var(--sb))}.rw-pill{left:calc(28px + var(--wh) + var(--sl));transform:none;padding:0 14px}}
+@media (min-width:900px) and (min-height:501px){#rw{--wh:248px}}
+@media (max-height:500px){#rw{--wh:min(176px,45vh)}#rwWh{bottom:calc(12px + var(--sb))}#rwL{height:62%}.rw-gear{right:calc(180px + var(--sr));bottom:calc(16px + var(--sb));width:66px;height:162px;flex-direction:column}#rwDial{right:calc(254px + var(--sr))}.rw-lim{right:calc(283px + var(--sr))}
+  .rw-col{display:grid;grid-template-columns:44px 44px;direction:rtl}.rw-stat{left:calc(104px + var(--sl));top:calc(118px + var(--st));width:auto;display:flex;gap:8px;align-items:center}.rw-gauge{width:84px}#rwFix{margin-top:0;width:auto;padding:0 12px;white-space:nowrap}
+  .rw-note{left:calc(290px + var(--sl));max-width:230px;transform:translateY(-6px)}.rw-note.on{transform:none}
+  .rw-hint,.rw-pill{left:calc(28px + var(--wh) + var(--sl));transform:none}.rw-hint{bottom:calc(124px + var(--sb));font-size:18px;padding:9px 14px}.rw-pill{bottom:calc(66px + var(--sb));padding:0 16px}.rw-hints .rw-lim{display:none}.rw-ctl .rw-sheet-scroll{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}}
+@media (max-height:500px) and (max-width:699px){.rw-sig{top:calc(12px + var(--st));left:calc(204px + var(--sl))}}
+@media (max-height:500px) and (max-width:760px){#rw:has(.rw-pill.on) #rwDial{display:none}}
+.rw-ctl .rw-btn{flex:none}
 @media (prefers-reduced-motion:reduce){.rw-note{transition:none}.rw-sheet,.rw-chip,.rw-fade,.rw-toast{transition:none}.rw-coach.on{animation:none}}
 `;document.head.appendChild(s);};
 
+/* the wheel: a dark leather rim, three spokes and one orange stripe at the top, so a small turn is easy to see */
+const WHEEL='<svg id="rwWh" class="drive-only" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="97" fill="rgba(20,23,31,.3)"/><g id="rwWhG">'
+ +'<path d="M26 88Q62 82 80 84L84 120Q58 116 27 116zM174 88Q138 82 120 84L116 120Q142 116 173 116zM84 118H116L112 176H88z" fill="#3b404c"/><path d="M34 95Q62 90 80 92M166 95Q138 90 120 92M94 126V168" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2" stroke-linecap="round"/>'
+ +'<circle class="rim" cx="100" cy="100" r="84" fill="none" stroke-width="25"/><circle class="edge" cx="100" cy="100" r="96.5" fill="none" stroke="rgba(255,255,255,.38)" stroke-width="2"/><circle cx="100" cy="100" r="71.5" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="1.5"/>'
+ +'<path d="M21 74A84 84 0 0 0 21 126M179 74A84 84 0 0 1 179 126" fill="none" stroke="#454b59" stroke-width="17" stroke-linecap="round"/><path class="mk" d="M91.2 3.9A96.5 96.5 0 0 1 108.8 3.9L106.5 28.8A71.5 71.5 0 0 0 93.5 28.8z"/>'
+ +'<circle cx="100" cy="100" r="27" fill="#1b1e26" stroke="rgba(255,255,255,.3)" stroke-width="2"/><path d="M88 106l12-15 12 15M88 114l12-15 12 15" fill="none" stroke="#d5d8e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
 RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive" data-gp>'
  +'<canvas id="rwC" aria-label="Fable City"></canvas><canvas id="rwSpd" class="drive-only" aria-hidden="true"></canvas><div id="rwL"></div><div id="rwDrag"></div><div class="rw-stick" id="rwStick"><i></i></div>'
  +'<div class="rw-top"><button class="rw-ib" id="rwQuit" aria-label="Leave Fable City">'+IC.x+'</button><span class="sp"></span>'
  +'<button class="rw-tb" id="rwMapB">'+IC.map+'<span>'+T.map+'</span></button><button class="rw-tb" id="rwCarsB">'+IC.car+'<span>'+T.cars+'</span></button>'
  +'<button class="rw-tb" id="rwOutB"><span class="drive-only" style="display:contents">'+IC.walk+'<span>'+T.out+'</span></span><span class="walk-only" style="display:contents">'+IC.door+'<span>'+T.in+'</span></span></button></div>'
  +'<canvas id="rwMini" width="208" height="208" aria-hidden="true"></canvas>'
- +'<div class="rw-col"><button class="rw-ib" id="rwMute" aria-label="Sound on or off">'+(window.GPA&&GPA.muted?IC.mute:IC.snd)+'</button><button class="rw-ib drive-only" id="rwCam" aria-label="Change camera view">'+IC.cam+'</button><button class="rw-ib" id="rwWx" aria-label="Change the weather">'+IC.wx.auto+'</button></div>'
+ +'<div class="rw-col"><button class="rw-ib" id="rwMute" aria-label="Sound on or off">'+(window.GPA&&GPA.muted?IC.mute:IC.snd)+'</button><button class="rw-ib drive-only" id="rwCam" aria-label="Change camera view">'+IC.cam+'</button><button class="rw-ib drive-only" id="rwCtl" aria-label="'+T.ctl.open+'">'+IC.wheel+'</button><button class="rw-ib" id="rwWx" aria-label="Change the weather">'+IC.wx.auto+'</button></div>'
  +'<svg class="rw-wipe drive-only" id="rwWipe" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><g><path d="M28 62L4 30" stroke="#14161a" stroke-width="1.1"/></g><g><path d="M66 62L42 30" stroke="#14161a" stroke-width="1.1"/></g></svg>'
  +'<div class="rw-stat drive-only" id="rwStat"><div class="rw-gauge"><svg viewBox="0 0 22 40" aria-hidden="true"><path class="z" data-z="f" d="M4 9c0-5 2-7.5 7-7.5S18 4 18 9l-1 1.5H5z"/><path class="z" data-z="b" d="M5 31h12l1 1.5c0 4-2 6-7 6s-7-2-7-6z"/><path class="z" data-z="r" d="M18 12.5v15.5l-4-1V14z"/><path class="z" data-z="l" d="M4 12.5v15.5l4-1V14z"/></svg><div class="rw-fuel">'+IC.fuel+'<div class="rw-seg" id="rwSeg" role="img"><i></i><i></i><i></i><i></i><i></i></div></div></div><button id="rwFix">'+T.fix+'</button></div>'
  +'<div class="rw-lim drive-only" id="rwLim"><small>'+T.limit+'</small><b id="rwLimN"></b></div><div class="rw-hint drive-only" id="rwHint" role="status"></div><div class="rw-note" id="rwNote" role="status"></div>'
@@ -134,6 +165,7 @@ RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive" da
  +'<div class="rw-sig drive-only" id="rwSig" role="status"><i data-c="r"></i><i data-c="y"></i><i data-c="g"></i><b id="rwSigT"></b></div>'
  +'<canvas id="rwDial" width="300" height="300" class="drive-only" aria-hidden="true"></canvas>'
  +'<div class="rw-pad l drive-only"><span class="rw-k" id="rwKL" aria-hidden="true">◀</span><span class="rw-k" id="rwKR" aria-hidden="true">▶</span></div>'
+ +WHEEL+'<div class="rw-gear drive-only" id="rwGear" role="group" aria-label="Gear">'+[[1,"D",T.gears.d],[0,T.gears.stop,""],[-1,"R",T.gears.r]].map(g=>'<button class="rw-g" data-g="'+g[0]+'" aria-label="'+(g[2]||"Stop")+'"><b>'+g[1]+'</b>'+(g[2]?'<small>'+g[2]+'</small>':'')+'</button>').join("")+'</div>'
  +'<div class="rw-pad r drive-only"><button class="rw-k" id="rwKB" aria-label="'+T.brake+'"><small>'+T.brake+'</small></button><button class="rw-k gas" id="rwKG" aria-label="'+T.gas+'"><small>'+T.gas+'</small></button></div>'
  +'<div class="rw-pad r walk-only"><button class="rw-k" id="rwRun" aria-label="'+T.run+'"><small>'+T.run+'</small></button><button class="rw-k big" id="rwInB" aria-label="'+T.in+'">'+IC.door+'<small>'+T.in+'</small></button></div>'
  +'<button class="rw-pill" id="rwStuck">'+T.backRoad+'</button>'
@@ -142,20 +174,52 @@ RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive" da
  +'<div class="rw-map" id="rwMap" role="dialog" aria-label="'+T.mapTitle+'"><canvas id="rwMapC"></canvas><div id="rwPins"></div><div class="rw-places" id="rwPlaces"></div><div class="hd"><h2>'+T.mapTitle+'</h2><button class="rw-tb walk-only" id="rwBring">'+IC.car+'<span>'+T.bring+'</span></button><button class="rw-ib" id="rwMapX" aria-label="'+T.close+'">'+IC.x+'</button></div></div>'
  +'<div class="rw-fade" id="rwFade"></div><div class="rw-toast" id="rwToast"></div></div>';};
 
+/* ---------- steering wheel, gears, steering settings (job 1224-0840) ---------- */
+const WH_MAX=100*Math.PI/180,WH_DZ=5*Math.PI/180;   // full turn of the wheel each way, and the still zone in the middle
+function wheelOut(S){const a=S.wh.a,q=Math.abs(a);return q<=WH_DZ?0:Math.sign(a)*(q-WH_DZ)/(WH_MAX-WH_DZ);}
+/* springs back when nobody holds it; shows what the keys or a gamepad are doing */
+function wheelFrame(S,dt){const w=S.wh;if(!w)return;if(S.sheet||S.mapOn||S.mode==="walk"){if(w.id!==null||w.a)S.release();}
+  else if(w.id===null&&w.a){w.a*=Math.exp(-dt*9);if(Math.abs(w.a)<0.012)w.a=0;S.sync();}
+  const key=w.id===null&&!w.a?(S.keySteer||0)*WH_MAX:0;w.k=(w.k||0)+(key-(w.k||0))*Math.min(1,dt*9);const d=Math.round((w.a+w.k)*572.958)/10;if(w.d!==d){w.d=d;const g=$$("rwWhG");if(g)g.setAttribute("transform","rotate("+d+" 100 100)");}}
+RWUI.gear=function(S,g){if(S.mode!=="drive")return;if(S.gear!==g)try{GPA.play("shift");}catch(e){}RW.setGear(g);if(navigator.vibrate)try{navigator.vibrate(12);}catch(e){}};
+function gearHud(S,pin){const c=S.car,G=S.gear,drv=S.mode==="drive",stopH=drv&&G===0&&S.stopHint>S.t,wg=stopH?1:pin>0&&G>=0?-1:pin<0&&G<=0?1:null,gas=pin>0&&G<0||pin<0&&G>0,wait=G&&G*c.v<-0.3;
+  const k=[G,pin,stopH,!!wait].join();if(S.gearK===k)return;S.gearK=k;document.querySelectorAll("#rwGear .rw-g").forEach(b=>{const g=+b.dataset.g,s=g===G;b.classList.toggle("sel",s&&!wait);b.classList.toggle("wait",s&&!!wait);b.classList.toggle("want",g===wg);b.setAttribute("aria-pressed",String(s));});
+  const h=$$("rwHint"),t=stopH?RW_TEXT.stopHint:!pin?"":gas?RW_TEXT.gasHint:pin>0?RW_TEXT.revHint:RW_TEXT.fwdHint;h.classList.toggle("on",!!t);$$("rw").classList.toggle("rw-hints",!!t);if(t)h.textContent=t;$$("rwKG").classList.toggle("want",gas);}
+RWUI.ctlChanged=function(S){const w=$$("rw");if(w)w.classList.toggle("rw-arw",!S.ctl.wheel);if(S.release)S.release();};
+RWUI.controls=function(S){const T=RW_TEXT.ctl,c=S.ctl;S.paused=true;const row=(k,lab,L,cur,sub)=>'<div><div class="rw-lab" id="rwC_'+k+'">'+lab+'</div>'+(sub?'<p class="sub">'+sub+'</p>':'')+'<div class="rw-seg3" role="group" aria-labelledby="rwC_'+k+'">'+L.map((t,i)=>'<button data-c="'+k+'" data-v="'+i+'" aria-pressed="'+(i===cur)+'"'+(i===cur?' class="on"':'')+'>'+t+'</button>').join("")+'</div></div>';
+  RWUI.openSheet(S,'<h2 style="margin-bottom:12px">'+T.title+'</h2><div class="rw-sheet-scroll">'+row("how",T.how,[T.wheel,T.arrows],c.wheel?0:1)+row("feel",T.feel,T.feels,c.feel)+row("lane",T.lane,[T.on,T.off],c.help?0:1,T.laneSub)+'<p class="sub rw-kb">'+T.keys+'</p></div><button class="rw-btn ac" id="rwCtlX">'+T.done+'</button>',sh=>{
+    sh.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const v=+b.dataset.v,k=b.dataset.c;RW.setCtl(k==="how"?{wheel:v===0}:k==="feel"?{feel:v}:{help:v===0});sh.querySelectorAll('[data-c="'+k+'"]').forEach(q=>{const o=q===b;q.classList.toggle("on",o);q.setAttribute("aria-pressed",String(o));});});
+    sh.classList.add("rw-ctl");S.onSheetClose=()=>sh.classList.remove("rw-ctl");sh.querySelector("#rwCtlX").onclick=()=>RWUI.closeSheet(S);});};
+
 /* ---------- binding ---------- */
 RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:false};const ptr={steer:new Map(),gas:new Set(),brake:new Set(),run:new Set()};
   const guard=el=>{on(el,"touchstart",ev=>{if(ev.cancelable)ev.preventDefault();},{passive:false});on(el,"contextmenu",ev=>ev.preventDefault());};
-  const sync=()=>{let d=0;for(const v of ptr.steer.values())d=v;S.touch.steer=d;S.touch.gas=ptr.gas.size>0;S.touch.brake=ptr.brake.size>0;S.runHeld=ptr.run.size>0;
+  const sync=()=>{let d=0;for(const v of ptr.steer.values())d=v;if(S.ctl.wheel)d=wheelOut(S);S.touch.steer=d;S.touch.gas=ptr.gas.size>0;S.touch.brake=ptr.brake.size>0;S.runHeld=ptr.run.size>0;
     const tg=(id,v)=>{const e=$$(id);if(e)e.classList.toggle("on",!!v);};tg("rwKL",d<0);tg("rwKR",d>0);tg("rwKG",S.touch.gas);tg("rwKB",S.touch.brake);tg("rwRun",S.runHeld);};
-  const hold=(el,set)=>{guard(el);on(el,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{el.setPointerCapture(ev.pointerId);}catch(e){}set.add(ev.pointerId);sync();});["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(el,t,ev=>{if(!set.has(ev.pointerId))return;set.delete(ev.pointerId);sync();}));};
+  const hold=(el,set)=>{guard(el);on(el,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{el.setPointerCapture(ev.pointerId);}catch(e){}set.add(ev.pointerId);set.touch=ev.pointerType==="touch";sync();});["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(el,t,ev=>{if(!set.has(ev.pointerId))return;set.delete(ev.pointerId);sync();}));};
   const zl=$$("rwL");guard(zl);const stick=$$("rwStick");
   const steerDir=ev=>{const a=$$("rwKL").getBoundingClientRect(),b=$$("rwKR").getBoundingClientRect();const mid=(a.right+b.left)/2,dz=Math.max(5,(b.left-a.right)/2);const dx=ev.clientX-mid,q=Math.abs(dx);if(q<=dz)return 0;return Math.sign(dx)*Math.min(1,0.45+0.55*(q-dz)/Math.max(30,b.width*0.75));};   // near the middle = gentle, outer edge = full; slide to ease it
+  /* the wheel. Rim: it turns by the angle the thumb travels round the middle, from wherever it landed (no jump). Hub: slide left or right.
+     One finger owns it; a second finger on it does nothing. The finger is captured, so it may slide off the rim. */
+  S.wh={id:null,a:0,touch:false};
+  const mid=()=>{const r=$$("rwWh").getBoundingClientRect(),w=$$("rwWh").clientWidth||r.width;return{x:r.left+r.width/2,y:r.top+r.height/2,R:w/2};};
+  const grab=ev=>{const m=mid(),d=Math.hypot(ev.clientX-m.x,ev.clientY-m.y);if(S.wh.id!==null||d>m.R*1.35||(ev.pointerType==="mouse"&&ev.button))return;S.wh.id=ev.pointerId;S.wh.touch=ev.pointerType==="touch";S.wh.hub=d<m.R*0.3;S.wh.x=ev.clientX;S.wh.y=ev.clientY;$$("rwWh").classList.add("on");sync();};
+  const turn=ev=>{const w=S.wh,m=mid(),dx=ev.clientX-w.x,dy=ev.clientY-w.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/6)),lo=m.R*0.45;let a=w.a;
+    if(w.hub)a+=dx/(m.R*0.75)*WH_MAX;else for(let i=0;i<n;i++){const rx=w.x+dx*(i+0.5)/n-m.x,ry=w.y+dy*(i+0.5)/n-m.y;a+=(rx*dy-ry*dx)/n/Math.max(rx*rx+ry*ry,lo*lo);}
+    w.a=Math.max(-WH_MAX,Math.min(WH_MAX,a));w.x=ev.clientX;w.y=ev.clientY;sync();};
+  const letGo=()=>{S.wh.id=null;const e=$$("rwWh");if(e)e.classList.remove("on");};
+  S.release=()=>{letGo();S.wh.a=0;for(const k in ptr)ptr[k].clear();sync();};S.sync=sync;
+  // belt and braces for iOS: when a finger's "up" got lost (call, app switch, system swipe) the next touch anywhere clears what no finger is holding
+  const fix=ev=>{const T=[...ev.touches],has=id=>{const e=$$(id);return!!e&&T.some(t=>e.contains(t.target));};let ch=0;if(S.wh.id!==null&&S.wh.touch&&!has("rwL")){letGo();ch=1;}for(const[k,id]of[["gas","rwKG"],["brake","rwKB"]])if(ptr[k].size&&ptr[k].touch&&!has(id)){ptr[k].clear();ch=1;}if(ch)sync();};
+  ["touchstart","touchend","touchcancel"].forEach(t=>on(window,t,fix,{passive:true,capture:true}));
+  let port=innerHeight>innerWidth;on(window,"resize",()=>{const q=innerHeight>innerWidth;if(q!==port){port=q;S.release();}});   // turning the device lets go of everything
+  $$("rwGear").querySelectorAll(".rw-g").forEach(b=>{guard(b);const f=ev=>{ev.preventDefault();GPA.init();RWUI.gear(S,+b.dataset.g);};on(b,"pointerdown",f);on(b,"click",f);});
   on(zl,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{zl.setPointerCapture(ev.pointerId);}catch(e){}
     if(S.mode==="walk"){S.stick={id:ev.pointerId,x0:ev.clientX,y0:ev.clientY,x:0,y:0};stick.style.left=ev.clientX+"px";stick.style.top=ev.clientY+"px";stick.style.display="block";stick.firstChild.style.transform="";return;}
-    ptr.steer.set(ev.pointerId,steerDir(ev));sync();});
+    if(S.ctl.wheel){grab(ev);return;}ptr.steer.set(ev.pointerId,steerDir(ev));sync();});
   on(zl,"pointermove",ev=>{if(S.stick&&S.stick.id===ev.pointerId){let dx=ev.clientX-S.stick.x0,dy=ev.clientY-S.stick.y0;const l=Math.hypot(dx,dy),R=56;if(l>R){dx*=R/l;dy*=R/l;}S.stick.x=dx/R;S.stick.y=dy/R;stick.firstChild.style.transform="translate("+dx+"px,"+dy+"px)";return;}
-    if(!ptr.steer.has(ev.pointerId))return;const d=steerDir(ev);if(ptr.steer.get(ev.pointerId)!==d){ptr.steer.set(ev.pointerId,d);sync();}});
-  ["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(zl,t,ev=>{if(S.stick&&S.stick.id===ev.pointerId){S.stick=null;stick.style.display="none";}if(!ptr.steer.has(ev.pointerId))return;ptr.steer.delete(ev.pointerId);sync();}));
+    if(S.wh.id===ev.pointerId){turn(ev);return;}if(!ptr.steer.has(ev.pointerId))return;const d=steerDir(ev);if(ptr.steer.get(ev.pointerId)!==d){ptr.steer.set(ev.pointerId,d);sync();}});
+  ["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(zl,t,ev=>{if(S.stick&&S.stick.id===ev.pointerId){S.stick=null;stick.style.display="none";}if(S.wh.id===ev.pointerId){letGo();sync();}if(!ptr.steer.has(ev.pointerId))return;ptr.steer.delete(ev.pointerId);sync();}));
   hold($$("rwKG"),ptr.gas);hold($$("rwKB"),ptr.brake);hold($$("rwRun"),ptr.run);
   // camera orbit on foot: drag on the right side
   const dg=$$("rwDrag");guard(dg);on(dg,"pointerdown",ev=>{try{dg.setPointerCapture(ev.pointerId);}catch(e){}S.camDrag={id:ev.pointerId,x:ev.clientX};});on(dg,"pointermove",ev=>{if(!S.camDrag||S.camDrag.id!==ev.pointerId)return;S.cy-=(ev.clientX-S.camDrag.x)*0.008;S.camDrag.x=ev.clientX;});
@@ -169,15 +233,17 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
   tap("rwQuit",()=>RWUI.leaveSheet(S));tap("rwMapB",()=>RWUI.mapOpen(S));tap("rwCarsB",()=>RWUI.garage(S));tap("rwOutB",()=>RWUI.outIn(S));tap("rwInB",()=>RWUI.outIn(S));
   tap("rwMute",()=>{GPA.init();GPA.setMute(!GPA.muted);if(typeof P!=="undefined"&&P){P.gpMute=GPA.muted;try{save();}catch(e){}}$$("rwMute").innerHTML=GPA.muted?IC.mute:IC.snd;});
   tap("rwCam",()=>{const o=["chase","far","hood"];S.camMode=o[(o.indexOf(S.camMode)+1)%3];RWUI.toast(S,{chase:"Chase view",far:"Far view",hood:"Hood view"}[S.camMode]);});
-  tap("rwFix",()=>RW.fixCar());tap("rwWx",()=>{if(!S.life)return;const o=["auto","sun","rain","dusk"],w=o[(o.indexOf(S.life.wx)+1)%4];RW.setWeather(w);$$("rwWx").innerHTML=IC.wx[w];RWUI.toast(S,T.weather[w]);});
+  tap("rwCtl",()=>RWUI.controls(S));tap("rwFix",()=>RW.fixCar());tap("rwWx",()=>{if(!S.life)return;const o=["auto","sun","rain","dusk"],w=o[(o.indexOf(S.life.wx)+1)%4];RW.setWeather(w);$$("rwWx").innerHTML=IC.wx[w];RWUI.toast(S,T.weather[w]);});
   tap("rwStuck",()=>{RW.backOnRoad();RWUI.stuck(S,false);});tap("rwScrim",()=>RWUI.closeSheet(S));tap("rwMapX",()=>RWUI.mapClose(S));tap("rwBring",()=>{if(RW.bringCar()){RWUI.mapClose(S);RWUI.toast(S,RW_TEXT.yourCar+" is here");}});
   tap("rwCoachB",()=>RWUI.coachNext(S));if(S.Q)RWQV.uiBind(S,tap);
   RWUI.modeChanged(S);RWUI.mapPrep(S);S.chips=RWS.RW_CAR_ORDER.map(id=>{const im=new Image();im.src=id==="suv"?"assets/cars3d/show/suv.webp?v=1":"assets/cars3d/show/"+id+".webp";return im;});   // car pictures ready before the sheet opens
-  const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(!pr.seen){S.coach=0;RWUI.coachShow(S);}};
+  const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};RWUI.ctlChanged(S);
+  if(!pr.seen){S.coach=0;RWUI.coachShow(S);}else if(!pr.steer){RW.save({steer:"wheel"});S.freshT=setTimeout(()=>{if(RW.S===S&&RW.live)RWUI.note(S,T.ctl.fresh,true);},2500);}};
 RWUI.unbind=function(S){};
 RWUI.onKey=function(S,k,e){if(e.repeat&&["e","m","g","c"].includes(k))return true;
   if(k==="escape"){if(S.sheet||S.mapOn){S.mapOn?RWUI.mapClose(S):RWUI.closeSheet(S);}else RWUI.leaveSheet(S);return true;}
   if(S.sheet||S.mapOn)return false;
+  if(S.mode==="drive"&&["1","2","3"].includes(k)){RWUI.gear(S,k==="1"?1:k==="2"?0:-1);return true;}
   if(k==="e"){RWUI.outIn(S);return true;}if(k==="m"){RWUI.mapOpen(S);return true;}if(k==="g"){RWUI.garage(S);return true;}if(k==="c"&&S.mode==="drive"){$$("rwCam").click();return true;}return false;};
 RWUI.walkInput=function(S){if(S.walkHook)return S.walkHook;const k=S.keys;let fx=0,sx=0;if(k.has("arrowup")||k.has("w"))fx+=1;if(k.has("arrowdown")||k.has("s"))fx-=1;if(k.has("arrowleft")||k.has("a"))sx-=1;if(k.has("arrowright")||k.has("d"))sx+=1;
   if(S.stick){fx=-S.stick.y;sx=S.stick.x;}const cy=S.cy||0,f=[Math.sin(cy),Math.cos(cy)],r=[-Math.cos(cy),Math.sin(cy)];
@@ -193,13 +259,13 @@ RWUI.note=function(S,msg,good){const t=$$("rwNote");if(!t)return;t.textContent=m
 function lifeHud(S,mph){const L=S.life,c=S.car,D=c.dmg;if(!L)return;const drv=S.mode==="drive",ft=Math.max(0,Math.min(5,Math.ceil(c.fuel*5-1e-6))),lv=RWS.dmgLevel(D),k=[ft,D.ver,c.id,c.fuel<0.22].join();
   if(S.statK!==k){S.statK=k;const el=$$("rwStat");if(!el)return;el.classList.toggle("low",c.fuel<0.22);el.classList.toggle("hurt",lv>0);const sg=$$("rwSeg");for(let i=0;i<5;i++)sg.children[i].classList.toggle("on",i<ft);sg.setAttribute("aria-label","Fuel "+ft+" of 5");el.querySelectorAll(".z").forEach(z=>{const v=D[z.dataset.z];z.dataset.l=v<=0?0:v<0.3?1:v<0.75?2:3;});}
   const li=drv&&L.limit?L.limit:0,ov=li&&mph>li+(L.cls==="hwy"?15:9)?1:0,lk=li*2+ov;if(S.limK!==lk){S.limK=lk;const e=$$("rwLim");e.classList.toggle("on",!!li);e.classList.toggle("over",!!ov);if(li)$$("rwLimN").textContent=li;}
-  const pin=drv&&c.pin&&Math.abs(c.v)<1.5?c.pin.dir:0;if(S.pinK!==pin){S.pinK=pin;const h=$$("rwHint"),b=$$("rwKB"),g=$$("rwKG");h.classList.toggle("on",!!pin);if(pin)h.textContent=pin>0?RW_TEXT.revHint:RW_TEXT.fwdHint;b.classList.toggle("want",pin>0);g.classList.toggle("want",pin<0);b.firstChild.textContent=pin>0?RW_TEXT.reverse:RW_TEXT.brake;}
+  gearHud(S,drv&&c.pin&&Math.abs(c.v)<1.5?c.pin.dir:0);
   const w=$$("rwWipe"),on=drv&&S.camMode==="hood"&&L.rain>0.15;if(S.wipeK!==on){S.wipeK=on;w.classList.toggle("on",on);}if(on){const a=(0.5-0.5*Math.cos(S.t*(S.rm?1.2:4.2)))*92;w.children[0].setAttribute("transform","rotate("+a.toFixed(1)+" 28 62)");w.children[1].setAttribute("transform","rotate("+a.toFixed(1)+" 66 62)");}}
 
 /* ---------- per frame HUD ---------- */
 RWUI.frame=function(S,dt){const mph=Math.abs(S.car.v)*2.237;
   if(S.mode==="drive"&&S.frame%2===0)dial(S,mph);
-  if(S.frame%3===0)mini(S);
+  if(S.frame%3===0)mini(S);wheelFrame(S,Math.max(dt,0.008));
   signalHud(S);lifeHud(S,mph);speedLines(S,mph,dt);
   const ob=$$("rwOutB");if(ob){const dis=S.mode==="drive"&&mph>3;if(ob.getAttribute("aria-disabled")!==String(dis))ob.setAttribute("aria-disabled",String(dis));
     const near=S.mode==="walk"&&Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z)<=4.5;ob.classList.toggle("hot",near);const ib=$$("rwInB");if(ib)ib.style.opacity=S.mode==="walk"?(near?1:0.45):1;}
@@ -287,7 +353,7 @@ RWUI.goThere=function(S,p){if(S.Q&&RWQV.ask(S,p))return;const f=$$("rwFade");f.c
     S.paused=false;setTimeout(()=>{const e=$$("rwFade");if(e)e.classList.remove("on");},120);},260);};
 
 /* ---------- coach marks (first visit only, P.rw.seen) ---------- */
-RWUI.coachShow=function(S){const c=$$("rwCoach");if(S.coach==null||S.coach>2){c.classList.remove("on");return;}clearTimeout(S.coachT);const n=S.coach;S.coachT=setTimeout(()=>{if(window.RW&&RW.live&&S.coach===n)RWUI.coachNext(S);},7000);$$("rwCoachT").textContent=RW_TEXT.coach[S.coach];$$("rwCoachN").textContent=(S.coach+1)+" of 3";c.classList.add("on");};
+RWUI.coachShow=function(S){const c=$$("rwCoach");if(S.coach==null||S.coach>2){c.classList.remove("on");return;}clearTimeout(S.coachT);const n=S.coach;S.coachT=setTimeout(()=>{if(window.RW&&RW.live&&S.coach===n)RWUI.coachNext(S);},7000);$$("rwCoachT").textContent=S.coach===0&&!S.ctl.wheel?RW_TEXT.coach0a:RW_TEXT.coach[S.coach];$$("rwCoachN").textContent=(S.coach+1)+" of 3";c.classList.add("on");};
 RWUI.coachNext=function(S){if(S.coach==null)return;S.coach++;if(S.coach>2){S.coach=null;$$("rwCoach").classList.remove("on");const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{seen:1});try{save();}catch(e){}}else window._rwProf=Object.assign({v:1},pr,{seen:1});return;}RWUI.coachShow(S);};
 RWUI.coachDone=function(S,i){if(S.coach===i)RWUI.coachNext(S);};
 
