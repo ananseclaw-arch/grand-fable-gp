@@ -3,7 +3,7 @@
 (function(){
 "use strict";
 const RW_TEXT={
-  map:"Map",cars:"Cars",out:"Get out",in:"Get in",run:"Run",drive:"Drive",back:"Reverse",left:"Left",ahead:"Straight on",right:"Right",here:"You are here: #",driveTo:"Drive there",driveOn:"Hold Drive. Follow the arrow.",waits:{red:"Traffic light",yield:"Letting a car pass"},
+  map:"Map",cars:"Cars",out:"Get out",in:"Get in",run:"Run",drive:"Drive",back:"Reverse",left:"Left",ahead:"Straight on",right:"Right",here:"You are here: #",driveTo:"Drive there",driveOn:"Hold Drive. Follow the arrow.",driveOn2:"Hold Drive. The car knows the way.",driveEnd:"End this trip",waits:{red:"Traffic light",yield:"Letting a car pass"},
   leaveQ:"Leave Fable City?",stay:"Stay",leave:"Leave",backRoad:"Back on the road",
   carsTitle:"Pick a car",carsSub:"Swap any time and keep driving from here",nowDriving:"Now driving ",loadFail:"That car didn't load, try again",loading:"Loading…",
   sig:{r:"Wait",y:"Slow",g:"Go"},
@@ -151,6 +151,7 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 @media (max-height:365px){#rwPads{--dh:108px;--rh:72px}.rw-aid{bottom:calc(124px + var(--sb))}}
 @media (max-height:500px) and (max-width:760px){#rw:has(.rw-pill.on) #rwDial{display:none}}
 .rw-ctl .rw-btn{flex:none}
+@media (max-width:699px) and (min-height:501px){.rw-turning:not(.q-bar) .rw-note{top:calc(312px + var(--st))}}
 @media (max-width:389px) and (min-height:501px){#rwTurn{gap:7px}#rw #rwTurn button{width:58px;height:58px}#rwTurn svg{width:35px;height:35px}}
 @media (max-width:430px){.rw-chip{left:calc(50% + 31px)}}
 @media (max-width:699px) and (min-height:501px){#rw:not(.rw-arw) .rw-pill{bottom:calc(var(--wh) + 80px + var(--sb))}}
@@ -262,7 +263,7 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
   tap("rwCoachB",()=>RWUI.coachNext(S));if(S.Q)RWQV.uiBind(S,tap);
   RWUI.modeChanged(S);RWUI.mapPrep(S);S.chips=RWS.RW_CAR_ORDER.map(id=>{const im=new Image();im.src=id==="suv"?"assets/cars3d/show/suv.webp?v=1":"assets/cars3d/show/"+id+".webp";return im;});   // car pictures ready before the sheet opens
   const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};RWUI.ctlChanged(S);
-  if(!pr.seen){S.coach=0;RW.save({drv:3});RWUI.coachShow(S);}else if(pr.drv!==3){RW.save({drv:3});S.coach=0;S.coach1=1;RWUI.coachShow(S);}};
+  if(!pr.seen){S.coach=0;RWUI.coachShow(S);}else if(pr.drv!==3){S.coach=0;S.coach1=1;RWUI.coachShow(S);}};
 RWUI.unbind=function(S){};
 RWUI.onKey=function(S,k,e){if(e.repeat&&["e","m","g","c"].includes(k))return true;
   if(k==="escape"){if(S.sheet||S.mapOn){S.mapOn?RWUI.mapClose(S):RWUI.closeSheet(S);}else RWUI.leaveSheet(S);return true;}
@@ -369,7 +370,7 @@ RWUI.mapClose=function(S){$$("rwMap").classList.remove("on");S.mapOn=false;RWUI.
 RWUI.svcPlace=function(S,id){const Y=(S.W.svc||[]).find(q=>q.id===id);if(!Y)return null;const q=Y.lane,s=Y.side,a=-20*s,o=S.W.edges[Y.E].hw-2;return{id,name:RW_TEXT.services[Y.kind],line:RW_TEXT.svcLine[Y.kind],x:q.x+q.dx*a+q.nx*o,z:q.z+q.dz*a+q.nz*o,yaw:q.yaw+(s<0?Math.PI:0)};};
 RWUI.pinCard=function(S,id){const p=S.M.pois.find(q=>q.id===id)||RWUI.svcPlace(S,id),T=RW_TEXT;if(!p)return;document.querySelectorAll(".rw-pin").forEach(b=>b.classList.toggle("sel",(b.dataset.poi||b.dataset.sid)===id));
   const sh=$$("rwSheet");sh.style.zIndex=9;$$("rwScrim").classList.remove("on");
-  RWUI.openSheet(S,'<h2>'+ES(p.name)+'</h2><p class="sub">'+ES(p.line)+'</p><div class="rw-row"><button class="rw-btn" id="rwPinX">'+T.close+'</button><button class="rw-btn'+(S.mode==="drive"?'':' ac')+'" id="rwGo">'+T.goThere+'</button></div>'+(S.mode==="drive"?'<button class="rw-btn ac" id="rwDr" style="width:100%;margin-top:10px">'+T.driveTo+'</button>':''),el=>{const dr=el.querySelector("#rwDr");if(dr)dr.onclick=()=>{sh.style.zIndex="";const go=()=>{RW.driveTo(p);RWUI.mapClose(S);RWUI.note(S,T.driveOn,true);};if(S.Q&&RWQV.ask(S,p,go))return;go();};$$("rwScrim").classList.remove("on");
+  RWUI.openSheet(S,'<h2>'+ES(p.name)+'</h2><p class="sub">'+ES(p.line)+'</p><div class="rw-row"><button class="rw-btn" id="rwPinX">'+T.close+'</button><button class="rw-btn'+(S.mode==="drive"?'':' ac')+'" id="rwGo">'+T.goThere+'</button></div>'+(S.mode==="drive"&&(S.Q||S.ctl.dh===2||S.nav)?'<button class="rw-btn ac" id="rwDr" style="width:100%;margin-top:10px">'+(S.nav&&S.nav.name===p.name?T.driveEnd:T.driveTo)+'</button>':''),el=>{const dr=el.querySelector("#rwDr");if(dr)dr.onclick=()=>{sh.style.zIndex="";const end=S.nav&&S.nav.name===p.name,go=()=>{RW.driveTo(end?null:p);RWUI.mapClose(S);if(!end)RWUI.note(S,S.Q?T.driveOn:T.driveOn2,true);};if(!end&&S.Q&&RWQV.ask(S,p,go))return;go();};$$("rwScrim").classList.remove("on");
     el.querySelector("#rwPinX").onclick=()=>{RWUI.closeSheet(S);sh.style.zIndex="";S.paused=true;};el.querySelector("#rwGo").onclick=()=>{sh.style.zIndex="";RWUI.goThere(S,p);};});};
 RWUI.goThere=function(S,p){if(S.Q&&RWQV.ask(S,p))return;RW.driveTo(null);const f=$$("rwFade");f.classList.add("on");RWUI.closeSheet(S);$$("rwMap").classList.remove("on");S.mapOn=false;
   setTimeout(()=>{if(!window.RW||!RW.live)return;RW.teleport([p.x,p.z,p.yaw]);try{const c=S.car;const pr=(typeof P!=="undefined"&&P&&P.rw)||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{car:c.id,x:+c.x.toFixed(1),z:+c.z.toFixed(1),yaw:+c.yaw.toFixed(3)});save();}else window._rwProf=Object.assign({v:1},window._rwProf||{},{car:c.id,x:c.x,z:c.z,yaw:c.yaw});}catch(e){}
@@ -377,7 +378,7 @@ RWUI.goThere=function(S,p){if(S.Q&&RWQV.ask(S,p))return;RW.driveTo(null);const f
 
 /* ---------- coach marks (first visit only, P.rw.seen) ---------- */
 RWUI.coachShow=function(S){const c=$$("rwCoach");if(S.coach==null||S.coach>2){c.classList.remove("on");return;}clearTimeout(S.coachT);const n=S.coach;S.coachT=setTimeout(()=>{if(window.RW&&RW.live&&S.coach===n)RWUI.coachNext(S);},n?7000:14000);S.coachAt=S.t;$$("rwCoachT").textContent=RW_TEXT.coach[S.coach];$$("rwCoachN").textContent=S.coach1?"":(S.coach+1)+" of 3";c.classList.toggle("pick",!n);c.classList.add("on");};
-RWUI.coachNext=function(S){if(S.coach==null)return;S.coach++;if(S.coach1||S.coach>2){S.coach=null;$$("rwCoach").classList.remove("on");const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{seen:1});try{save();}catch(e){}}else window._rwProf=Object.assign({v:1},pr,{seen:1});return;}RWUI.coachShow(S);};
+RWUI.coachNext=function(S){if(S.coach==null)return;S.coach++;if(S.coach1||S.coach>2){S.coach=null;$$("rwCoach").classList.remove("on");const pr=(typeof P!=="undefined"&&P&&P.rw)||window._rwProf||{};if(typeof P!=="undefined"&&P){P.rw=Object.assign({v:1},pr,{seen:1,drv:3});try{save();}catch(e){}}else window._rwProf=Object.assign({v:1},pr,{seen:1,drv:3});return;}RWUI.coachShow(S);};
 RWUI.coachDone=function(S,i){if(S.coach===i)RWUI.coachNext(S);};
 
 })();
