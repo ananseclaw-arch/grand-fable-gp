@@ -187,7 +187,7 @@ function shown(car,x,z){const d=Math.hypot(car.x-x,car.z-z),m=Math.abs(car.v)*MP
 function heat(Q,car){if(!Q.spot)return 0;return clamp(1-(Math.hypot(Q.spot.fx-car.x,Q.spot.fz-car.z)-8)/((Q.R0||200)),0,1);}
 function gateHit(g,car,o){const s=Math.sin(g.yaw),c=Math.cos(g.yaw),f=(x,z)=>[(x-g.x)*s+(z-g.z)*c,(x-g.x)*c-(z-g.z)*s],a=f(car.x,car.z);return Math.abs(a[1])<g.half+0.5&&a[0]>-3&&a[0]<9;}
 function bayFit(b,car){const s=Math.sin(b.yaw),c=Math.cos(b.yaw),dx=car.x-b.x,dz=car.z-b.z,ll=Math.abs(dx*c-dz*s),lf=Math.abs(dx*s+dz*c),an=Math.abs(Math.sin(car.yaw-b.yaw)),right=b.k!=="back"||Math.cos(car.yaw-b.yaw)>0;return{ll,lf,an,right,ok:right&&ll<b.tol[0]&&lf<b.tol[1]&&an<b.tol[2],neat:1-(ll/b.tol[0]+lf/b.tol[1]+an/b.tol[2])/3};}
-function step(W,Q,car,dt,ctx){ctx=ctx||{};const drive=ctx.drive!==false,m=Math.abs(car.v)*MPH,P=Q.prog,q=W.q,ev=W.qev;W.qev=[];Q.cool=Math.max(0,Q.cool-dt);
+function step(W,Q,car,dt,ctx){ctx=ctx||{};const kind=Q.real?47:40;/* slow enough to say hello: any speed the smallest streets allow */const drive=ctx.drive!==false,m=Math.abs(car.v)*MPH,P=Q.prog,q=W.q,ev=W.qev;W.qev=[];Q.cool=Math.max(0,Q.cool-dt);
   // --- driver stars + smoothness: fed by what the city already notices ---
   let bad=0;for(const e of ev){if(e.k==="crash"||e.k==="traffic"&&e.lv||e.k==="scrape"){bad=1;Q.block=20;P.km=0;Q.touch=1;Q.smooth-=e.k==="scrape"?0.12:0.25;}else if(e.k==="speed"||e.k==="red"){if(!quiet(Q)){P.km=0;Q.smooth-=0.1;}}else if(e.k==="knock"){if(e.kind==="cone")Q.touch=1;}
     else if(e.k==="washed"){P.wash++;}else if(!quiet(Q)&&Q.block<=0&&e.k==="goodstop")drv(Q,"red");else if(!quiet(Q)&&Q.block<=0&&e.k==="park"){const k=ctx.bay||Math.round(car.x)+","+Math.round(car.z);if(!Q.bays.has(k)){Q.bays.add(k);drv(Q,"park");}}}
@@ -201,7 +201,7 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const drive=ctx.drive!==false,m=Math.a
     if(Q.sleep&&Math.hypot(Q.sleep.x-car.x,Q.sleep.z-car.z)>15)Q.sleep=null;
     if((Q.mk=(Q.mk||0)+1)%6===1||!Q.list)Q.list=markers(Q);
     for(const o of Q.list){const d=Math.hypot(o.p.x-car.x,o.p.z-car.z);if(d<bd){bd=d;mk=o;}}Q.near=mk&&bd<60?mk:null;
-    if(mk&&bd<7&&Q.sleep!==mk.p&&Q.cool<=0&&!car.air){if(m<40){Q.state="offer";Q.offer=mk.id;say(Q,"offer",{id:mk.id});}else if(!Q.slowN){Q.slowN=1;say(Q,"slow",{});}}else if(bd>30)Q.slowN=0;
+    if(mk&&bd<7&&Q.sleep!==mk.p&&Q.cool<=0&&!car.air){if(m<kind){Q.state="offer";Q.offer=mk.id;say(Q,"offer",{id:mk.id});}else if(!Q.slowN){Q.slowN=1;say(Q,"slow",{});}}else if(bd>30)Q.slowN=0;
     // the story's own goal: the place in the riddle, or the fair
     const n=next(Q);Q.goal=null;if(n&&n.k==="go"){const g=q.chap[n.c.n-1];Q.goal=g;if(Math.hypot(g.x-car.x,g.z-car.z)<g.r&&m<2.5){Q.stopT+=dt;if(Q.stopT>0.8){Q.stopT=0;P.ch=n.c.n;Q.goal=null;Q.list=null;say(Q,"chapter",{ch:P.ch});gains(Q);}}else Q.stopT=0;}
     return;}
@@ -216,7 +216,7 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const drive=ctx.drive!==false,m=Math.a
   else if(s.k==="park"){const f=bayFit(g,car);Q.fit=f;if(f.ok&&m<1){Q.stopT+=dt;if(Q.stopT>0.7){Q.neat=f.neat;ok=1;}}else Q.stopT=0;}
   else{const d=Math.hypot(Q.spot.fx-car.x,Q.spot.fz-car.z);if(Q.R0==null){Q.R0=Math.max(260,d*1.8);Q.ref=d;}
     Q.sT+=dt;if(Q.sT>HINT&&!Q.goal){Q.goal={x:Q.spot.x,z:Q.spot.z,yaw:Q.spot.yaw,r:8,hint:1};say(Q,"hint",{pet:s.pet});}   // after a while the pet calls out and the arrow comes back: nobody has to search for ever
-    const pr=Q.spot.hw+FIG+2.9;/* near enough from either side of the road */if(d<pr&&m<40)ok=1;else if(d<pr+5&&m>=40){if(!Q.shy){Q.shy=1;say(Q,"shy",{pet:s.pet});}}else if(d>40)Q.shy=0;
+    const pr=Q.spot.hw+FIG+2.9;/* near enough from either side of the road */if(d<pr&&m<kind)ok=1;else if(d<pr+5&&m>=kind){if(!Q.shy){Q.shy=1;say(Q,"shy",{pet:s.pet});}}else if(d>40)Q.shy=0;
     if(!ok&&Math.abs(d-Q.ref)>14){say(Q,d<Q.ref?"warmer":"colder",{});Q.warm=d<Q.ref?1:-1;Q.ref=d;}}
   if(ok){if(Q.stage+1<c.stages.length){const from=s,spot=Q.spot;stageOn(Q);say(Q,"stage",{n:Q.stage,did:from.k,got:from.got||null,pet:from.pet||null,x:spot?spot.fx:g.x,z:spot?spot.fz:g.z});}else finish(Q);}}
 

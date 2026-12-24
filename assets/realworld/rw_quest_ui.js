@@ -5,9 +5,9 @@
 const V=window.RWQV,T=RW_TEXT.q={
  book:"Adventure book",tabs:{adv:"Story",tasks:"Tasks",stars:"Stars",stick:"Stickers",car:"My car"},
  types:{taxi:"Taxi",delivery:"Delivery",rescue:"Rescue",puppy:"Lost pet",parking:"Parking",trial:"Time dash"},
- start:"Start",notNow:"Not now",again:"Play again",carryOn:"Carry on",tryAgain:"Try again",stopQ:"Stop this task?",stopSub:"You can start it again any time.",keep:"Keep going",stop:"Stop",stopGo:"Stop this task and go there?",
- hey:"I am Ananse. Help me plan a surprise?",heyYes:"Show me",heyNo:"Later",slow:"Slow down to say hello",follow:"Show me the way",goNow:"Go there now",followOn:"Follow the arrow",
- pickup:{taxi:"All aboard!",delivery:"Food on board. Off we go!",rescue:"Hold tight. Cars will let you by.",puppy:"Drive slowly and look around.",parking:"Stop inside the painted box.",trial:"Get ready!"},
+ start:"Start",notNow:"Not now",again:"Play again",carryOn:"Carry on",tryAgain:"Try again",stopQ:"End this task?",stopSub:"You can start it again any time.",keep:"Keep going",stop:"End it",stopGo:"End this task and go there?",
+ hey:"I am Ananse. Help me plan a surprise?",heyYes:"Show me",heyNo:"Later",slow:"Slow down to say hello",follow:"Show me the way",goNow:"Jump there now",followOn:"Follow the arrow",
+ pickup:{taxi:"All aboard!",delivery:"Food on board. Off we go!",rescue:"Hold tight. Cars will let you by.",puppy:"Drive slowly and look around.",parking:"Park inside the painted box.",trial:"Get ready!"},
  parcel:"Parcels on board. Off we go!",warmer:"Warmer",colder:"Colder",shy:"Too fast! Go back slowly.",hint:"Listen! Follow the arrow now.",found:{puppy:"You found Biscuit!",kitten:"You found a kitten!"},find:{puppy:"Find Biscuit",kitten:"Find the kittens"},
  cone:"Bump! Try once more or carry on.",good:"Neat! Hold still.",go:"Go!",gate:"Gate # of ~",done:"Well done!",home:"Take it home",
  star:"Golden star # of 30",place:"New place: ",gd:{red:"Driver star! You waited for green.",park:"Driver star! Lovely parking.",road:"Driver star! Smooth driving.",smooth:"Driver star! A gentle ride."},
@@ -16,7 +16,7 @@ const V=window.RWQV,T=RW_TEXT.q={
  stars:"Golden stars",starsSub:"They hide all over the city. Two float above jumps.",driver:"Driver stars",driverSub:"Wait at red, park well, drive smoothly.",places:"Places found",placesSub:"Drive past a place to find it.",best:"Longest jump",
  stickers:"Stickers",paint:"Paint",plate:"Number plate",own:"First colour",ownPlate:"First plate",need:{ch:"Finish chapter #",st:"Find # golden stars",gd:"Earn # driver stars"},washTip:"The car wash is free. Look for the W on the map.",
  noPaint:"Pick a paint you have won.",metres:"m",of:" of ",close:"Close"};
-RW_TEXT.services.wash="Car wash";RW_TEXT.svcLine.wash="Drive in and stop. The bubbles do the rest. It is free.";
+RW_TEXT.services.wash="Car wash";RW_TEXT.svcLine.wash="Drive in and let go. The bubbles do the rest. It is free.";
 const $=id=>document.getElementById(id),E=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 const note=(S,m,g)=>RWUI.note(S,m,g);
 
@@ -93,12 +93,12 @@ function css(){if($("rwqCss"))return;const s=document.createElement("style");s.i
 V.uiBind=function(S,tap){if(!S.Q)return;css();const rw=$("rw"),col=rw.querySelector(".rw-col");col.insertAdjacentHTML("beforeend",'<button class="rw-ib" id="rwBook" aria-label="'+T.book+'">'+BOOK+'<b></b></button>');
  rw.insertAdjacentHTML("beforeend",'<button id="rwTask" aria-label="'+T.stopQ+'"><span id="rwTaskI"></span><span class="t"><b></b><small></small></span><span class="x"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg></span><i class="bar"></i></button><div id="rwNum" role="status"></div><div id="rwHey" role="dialog"><div class="q-say">'+V.face("ananse",64)+'<span>'+T.hey+'</span></div><div class="q-two"><button class="q-no" id="rwHeyN">'+T.heyNo+'</button><button class="q-go" id="rwHeyY">'+T.heyYes+'</button></div></div>');
  // the sheet, its dark backdrop and the map stay on top of the new pieces
- tap("rwBook",()=>V.book(S));tap("rwTask",()=>{if(S.Q.state==="active")V.cancelCard(S);else if(S.qv.follow){S.qv.follow=null;S.qv.way=null;}else V.book(S,"adv");});tap("rwHeyN",()=>hey(S,false));tap("rwHeyY",()=>{hey(S,false);V.story(S);});
+ tap("rwBook",()=>V.book(S));tap("rwTask",()=>{if(S.Q.state==="active")V.cancelCard(S);else if(S.nav)RW.driveTo(null);else if(S.qv.follow){S.qv.follow=null;S.qv.way=null;}else V.book(S,"adv");});tap("rwHeyN",()=>hey(S,false));tap("rwHeyY",()=>{hey(S,false);V.story(S);});
  if(!S.Q.prog.ch&&!Object.keys(S.Q.prog.done).length&&!V.read().qh)S.qv.hey=1;};
 function hey(S,on){$("rwHey").classList.toggle("on",on);S.qv.hey=0;S.qv.heyOn=on?S.t:0;if(!on)RW.save({qh:1});}
 /* follow the arrow to the story's next job */
 V.story=function(S){const n=RWQ.next(S.Q);if(!n)return;if(n.k==="riddle")return V.riddle(S);if(n.k==="task"){let b=null,bd=1e9;for(const id of n.ids){const p=S.W.q.marks[id].p,d=Math.hypot(p.x-S.car.x,p.z-S.car.z);if(d<bd){bd=d;b=id;}}V.follow(S,b);}else note(S,T.followOn,1);};
-V.follow=function(S,id){if(S.Q.sleep===S.W.q.marks[id].p)S.Q.sleep=null;S.qv.follow=id;S.qv.rk="";note(S,T.followOn,1);snd.stage();};
+V.follow=function(S,id){if(S.Q.sleep===S.W.q.marks[id].p)S.Q.sleep=null;S.nav=null;S.qv.follow=id;S.qv.rk="";note(S,T.followOn,1);snd.stage();};
 const clock=t=>{t=Math.max(0,t);return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");},metres=m=>m>=1000?(m/1000).toFixed(1)+" km":Math.max(10,Math.round(m/10)*10)+" "+T.metres;
 V.hud=function(S,dt){const v=S.qv,Q=S.Q;
  if(v.hey&&S.t>1.5&&S.coach==null&&!S.sheet&&!S.mapOn&&Q.state==="free")hey(S,true);
@@ -110,7 +110,7 @@ V.hud=function(S,dt){const v=S.qv,Q=S.Q;
   else if(s.k==="gate"){a=T.gate.replace("#",Q.stage+1).replace("~",c.stages.length);b=clock(Q.t);cls="clock";bar=1-Math.min(1,Q.t/(RWQ.parOf(c.id,Q.real)*1.25));}
   else if(s.k==="park"){a=s.to;b=Q.fit&&Q.fit.ok?T.good:left;}
   else{a=s.to;b=left;if(c.clock){cls="clock";bar=1-Math.min(1,Q.t/RWQ.parOf(c.id,Q.real));}}}
- else if(Q.state==="free"&&v.way){on=true;const w=v.way;ic=w.follow?RWQ.BY[w.follow].type:"story";const ch=RWQ.chapter(Q);a=w.follow?RWQ.BY[w.follow].name:ch&&ch.riddle?RWQ.LAND[ch.riddle.a]:"Wise Lion Park";b=v.route?metres(V.left(S)):"";}
+ else if(Q.state==="free"&&v.way){on=true;const w=v.way;ic=w.nav?"goal":w.follow?RWQ.BY[w.follow].type:"story";const ch=RWQ.chapter(Q);a=w.nav?w.nav.name:w.follow?RWQ.BY[w.follow].name:ch&&ch.riddle?RWQ.LAND[ch.riddle.a]:"Wise Lion Park";b=v.route?metres(V.left(S)):"";}
  const k=[on,ic,a,b,cls].join("|");if(k!==v.hk){v.hk=k;el.classList.toggle("on",on);$("rw").classList.toggle("q-bar",on);el.classList.toggle("clock",cls==="clock");el.classList.toggle("heat",cls==="heat");if(on){if(v.hic!==ic){v.hic=ic;$("rwTaskI").innerHTML=V.svg(ic,30);}const t=el.querySelector(".t");t.children[0].textContent=a;t.children[1].textContent=b;t.children[1].style.color=cls==="heat"&&!Q.goal?(Q.warm>0?"#ffb35c":"#9cc9f5"):"";el.setAttribute("aria-label",a+" "+b);}}
  if(on&&cls){const i=el.querySelector(".bar");i.style.transform="scaleX("+bar.toFixed(3)+")";i.style.background=cls==="heat"?(bar>0.6?"#ff8c00":bar>0.3?"#f2c21b":"#5fa8e8"):"";}
  const nx=Q.state==="free"&&RWQ.next(Q),n=nx?(nx.k==="task"?nx.ids.length:1):0;if(v.bk!==n){v.bk=n;const q=$("rwBook");q.classList.toggle("new",n>0);q.querySelector("b").textContent=n;}};
@@ -119,7 +119,7 @@ V.hud=function(S,dt){const v=S.qv,Q=S.Q;
 V.event=function(S,e){const v=S.qv,Q=S.Q;switch(e.k){
  case"offer":v.hold=true;v.offer=e.id;snd.stage();break;
  case"slow":RWUI.toast(S,T.slow);break;
- case"start":{const c=RWQ.BY[e.id];v.follow=null;v.fin=null;v.rk="";V.gates(S,c.type==="trial"?e.id:null);note(S,c.type==="delivery"&&c.who==="abena"?T.parcel:T.pickup[c.type],1);if(c.type!=="trial")snd.start();if(c.weather&&S.life){v.wx=S.life.wx;S.life.wx=c.weather;}if(c.type==="trial"){count(S,3);const e=$("rwNote");if(e)e.classList.remove("on");}break;}
+ case"start":{const c=RWQ.BY[e.id];S.nav=null;v.follow=null;v.fin=null;v.rk="";V.gates(S,c.type==="trial"?e.id:null);note(S,c.type==="delivery"&&c.who==="abena"?T.parcel:T.pickup[c.type],1);if(c.type!=="trial")snd.start();if(c.weather&&S.life){v.wx=S.life.wx;S.life.wx=c.weather;}if(c.type==="trial"){count(S,3);const e=$("rwNote");if(e)e.classList.remove("on");}break;}
  case"count":count(S,e.n);break;
  case"stage":if(e.pet){note(S,T.found[e.pet],1);snd.pet();hearts(S,e.x,e.z);}else if(e.did==="gate")snd.stage();else{note(S,e.got||T.done,1);snd.stage();}break;
  case"warmer":snd.warm();break;case"colder":snd.cold();break;case"shy":note(S,T.shy);break;case"hint":note(S,T.hint,1);snd.pet();break;
@@ -159,7 +159,7 @@ function fade(S,f){const d=$("rwFade");d.classList.add("on");S.paused=true;setTi
 function timeCard(S){const c=S.Q.cur;if(!c)return;const id=c.id;snd.no();const quit=()=>{RWQ.close(S.Q);tidy(S);};card(S,"timeup",'<div class="q-say">'+V.face(c.who,72)+'<span><b style="display:block;font-size:22px">'+T.timeup+'</b>'+T.timeupSub+'</span></div><div class="q-two" style="margin-top:16px"><button class="q-no" id="qNo">'+T.notNow+'</button><button class="q-go" id="qAgain">'+T.tryAgain+'</button></div>',(sh,end)=>{onTap(sh,"#qNo",()=>end(quit));onTap(sh,"#qAgain",()=>end(()=>{tidy(S);again(S,id);}));},quit);}
 V.cancelCard=function(S,yes){const c=S.Q.cur;if(!c)return;card(S,"cancel",'<h2>'+(yes?T.stopGo:T.stopQ)+'</h2><p class="sub">'+T.stopSub+'</p><div class="q-two"><button class="q-no" id="qStop">'+T.stop+'</button><button class="q-go" id="qKeep">'+T.keep+'</button></div>',(sh,end)=>{sh.style.zIndex=9;onTap(sh,"#qKeep",()=>end());onTap(sh,"#qStop",()=>end(()=>{RWQ.cancel(S.Q);if(yes)yes();}));});};
 /* fast travel while a task is running asks first. true = handled here */
-V.ask=function(S,p){if(!S.Q||S.Q.state!=="active")return false;RWUI.mapClose(S);V.cancelCard(S,()=>RWUI.goThere(S,p));return true;};
+V.ask=function(S,p,go){if(!S.Q||S.Q.state!=="active")return false;RWUI.mapClose(S);V.cancelCard(S,go||(()=>RWUI.goThere(S,p)));return true;};
 V.riddle=function(S){const n=RWQ.next(S.Q);if(!n||n.k!=="riddle")return;const r=n.c.riddle;card(S,"riddle",'<div class="q-say">'+V.face("ananse",72)+'<span>'+E(r.q)+'</span></div><div class="q-rid">'+r.o.map(o=>'<button data-o="'+o+'">'+pic(o,80)+E(RWQ.LAND[o])+'</button>').join("")+'</div>',(sh,end)=>{sh.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{if(RWQ.puzzle(S.Q,b.dataset.o)){end(()=>{note(S,T.right,1);snd.win();S.qv.rk="";});}else{b.classList.remove("no");void b.offsetWidth;b.classList.add("no");snd.no();}});});};
 function chapterCard(S){const v=S.qv,k=v.chap;v.chap=null;const c=RWQ.CHAPTERS[k.ch-1],n=RWQ.chapter(S.Q);snd.win();confetti(S);v.marks=null;V.save(S);if(k.ch>=6){try{V.fair(S);}catch(e){S.errors.push("fair "+e);}}
  const st='<div style="--i:0">'+V.svg("chapter",40)+'<span><small>'+T.sticker+'</small>'+E(c.title)+'</span></div>';

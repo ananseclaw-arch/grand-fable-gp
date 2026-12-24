@@ -2023,7 +2023,7 @@ function gpSmoke(T,scene,n,tex,fog){
 const GP_TRAFFIC_SRC="assets/cars3d/traffic.glb?v=2";
 /* job 1220-1212: Real World (open city). Its code lives in assets/realworld/ and is loaded only when the player opens it, so the race tracks never run it.
    gpRealWorld() is called from a tap (picker card, showroom button, app home), which is what iOS needs to allow sound. */
-const GP_RW={v:8,dir:"assets/realworld/"};
+const GP_RW={v:9,dir:"assets/realworld/"};
 function gpRealWorld(){
   if(typeof GPN!=="undefined"&&GPN)gpnLeave();clearTimers();closeOverlay();showAnanseCorner(false);gpStop();gpCss();gpFzCss();
   GPA.init();GPM.arm();if(GPA.ctx&&GPA.ctx.state==="running")GPM.raceStart();else if(GPA.ctx&&GPA.ctx.resume)GPA.ctx.resume().then(()=>GPM.raceStart(),()=>{});

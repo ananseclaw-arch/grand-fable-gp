@@ -141,12 +141,14 @@ function gates(S,id){const v=S.qv,K=RWL.kit;if(v.gm){S.scene.remove(v.gm);v.gm.g
 V.gates=gates;
 
 /* ---------- the way there ---------- */
-function wayTo(S){const Q=S.Q,v=S.qv;if(Q.state==="active"){if(!Q.goal)return null;return{x:Q.goal.x,z:Q.goal.z,yaw:Q.goal.yaw,hwy:!!(Q.goal.gate&&!Q.goal.lx),g:Q.goal,key:Q.cur.id+Q.stage+(Q.goal.hint?"h":"")};}
- if(Q.state!=="free")return null;if(Q.goal)return{x:Q.goal.x,z:Q.goal.z,yaw:Q.goal.yaw,g:Q.goal,key:"ch"+Q.prog.ch};
- if(v.follow){const p=S.W.q.marks[v.follow]&&S.W.q.marks[v.follow].p;if(p)return{x:p.x,z:p.z,yaw:p.yaw,g:null,key:"f"+v.follow,follow:v.follow};}return null;}
+/* where to, and how to arrive: a goal at the kerb is a place to wait, a parking place or a marker is a place to go slowly */
+function wayTo(S){const Q=S.Q,v=S.qv,at=(w,k)=>{w.dest={x:w.x,z:w.z,yaw:w.yaw,hwy:w.hwy?1:0,key:w.key,[k]:1};return w;};
+ if(Q.state==="active"){const g=Q.goal;if(!g)return null;const w={x:g.x,z:g.z,yaw:g.yaw,hwy:!!(g.gate&&!g.lx),g,key:Q.cur.id+Q.stage+(g.hint?"h":"")};if(Q.st&&Q.st.k==="park"&&g.lane){at(w,"slow");w.dest.x=g.lane.x;w.dest.z=g.lane.z;w.dest.yaw=g.lane.yaw;return w;}if(g.gate&&g.lx!=null){at(w,"pass");w.dest.x=g.lx;w.dest.z=g.lz;return w;}return at(w,g.gate?"pass":g.hint?"slow":"stop");}
+ if(Q.state!=="free")return null;if(S.nav)return Object.assign(at({x:S.nav.x,z:S.nav.z,yaw:S.nav.yaw,hwy:S.nav.hwy,key:S.nav.key,g:null},"stop"),{nav:S.nav});if(Q.goal)return at({x:Q.goal.x,z:Q.goal.z,yaw:Q.goal.yaw,g:Q.goal,key:"ch"+Q.prog.ch},"stop");
+ if(v.follow){const p=S.W.q.marks[v.follow]&&S.W.q.marks[v.follow].p;if(p)return at({x:p.x,z:p.z,yaw:p.yaw,g:null,key:"f"+v.follow,follow:v.follow},"slow");}return null;}
 function route(S,dt){const v=S.qv,c=S.mode==="walk"?S.walk:S.car,w=wayTo(S);v.way=w;v.rT=(v.rT||0)-dt;if(!w){v.route=null;v.rk="";return;}
- let r=v.route;if(r&&v.rk===w.key){let b=1e9,bi=r.i;for(let i=Math.max(0,r.i-3);i<Math.min(r.right.length-1,r.i+14);i++){const a=r.right[i],e=r.right[i+1],q=RWS.dSeg(c.x,c.z,a[0],a[1],e[0],e[1]);if(q.d<b){b=q.d;bi=i;r.t=q.t;}}r.i=bi;r.d=b;}
- if(!r||v.rk!==w.key||r.d>17&&v.rT<=0){v.rT=0.8;v.rk=w.key;const n=RWQ.path(S.W,c.x,c.z,w.x,w.z,{hwy:w.hwy,yaw:c.yaw});v.route=n&&n.right.length>1?Object.assign(n,{i:0,t:0,d:0}):null;v.routes=(v.routes||0)+1;}}
+ const full=S.mode==="drive"&&S.ctl.dh===2,rk=w.key+(full?"F":"");let r=v.route;if(r&&v.rk===rk){let b=1e9,bi=r.i;for(let i=Math.max(0,r.i-3);i<Math.min(r.right.length-1,r.i+14);i++){const a=r.right[i],e=r.right[i+1],q=RWS.dSeg(c.x,c.z,a[0],a[1],e[0],e[1]);if(q.d<b){b=q.d;bi=i;r.t=q.t;}}r.i=bi;r.d=b;}
+ if(!r||v.rk!==rk||r.d>17&&v.rT<=0){v.rT=0.8;v.rk=rk;/* with Full help the arrows show the very way the car will take */const n=full&&RWS.destLine(S.W,c,w.dest)||RWQ.path(S.W,c.x,c.z,w.x,w.z,{hwy:w.hwy,yaw:c.yaw});v.route=n&&n.right.length>1?Object.assign(n,{i:0,t:0,d:0}):null;v.routes=(v.routes||0)+1;}}
 /* walk along the route: calls f(x,z,yaw,metres) every `gap` metres */
 function along(r,from,to,gap,f){let s=-r.t*Math.hypot(r.right[r.i+1][0]-r.right[r.i][0],r.right[r.i+1][1]-r.right[r.i][1]),nx=from;for(let i=r.i;i<r.right.length-1&&nx<=to;i++){const a=r.right[i],b=r.right[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);while(nx<=s+l&&nx<=to){if(nx>=s){const u=(nx-s)/(l||1);if(f(a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,Math.atan2(b[0]-a[0],b[1]-a[1]),nx)===false)return;}nx+=gap;}s+=l;}}
 V.left=S=>{const r=S.qv.route;if(!r)return 0;let s=0;for(let i=r.i;i<r.right.length-1;i++)s+=Math.hypot(r.right[i+1][0]-r.right[i][0],r.right[i+1][1]-r.right[i][1])*(i===r.i?1-r.t:1);return s;};

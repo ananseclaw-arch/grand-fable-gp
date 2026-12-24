@@ -301,7 +301,7 @@ function poseCar(S,dt){const m=S.cm,c=S.car;if(!m)return;const spec=RWS.RW_CARS[
   // body springs: roll with lateral accel (SUV rolls more), pitch with longitudinal accel
   const ax=((c.v-(S.pv||0))/Math.max(dt,1e-3));S.pv=c.v;const lat=c.yawRate*c.v;const tr=Math.max(-0.06,Math.min(0.06,-lat*0.0042*spec.roll)),tp=Math.max(-0.03,Math.min(0.03,-ax*0.0028*spec.roll));
   m.rv+=((tr-m.roll)*60-m.rv*9)*dt;m.roll+=m.rv*dt;m.pv+=((tp-m.pitch)*55-m.pv*9)*dt;m.pitch+=m.pv*dt;if(m.body){m.body.rotation.z=m.roll;m.body.rotation.x=m.pitch;}
-  const lock=0.6*RWS.steerLock(Math.abs(c.v)*2.237);m.steers.forEach(h=>h.rotation.y=c.steer*lock*0.8);m.wheels.forEach(w=>w.rotation.x+=c.v*dt/(w.userData.rad||0.35));
+  const lock=0.6*RWS.steerLock(Math.abs(c.v)*2.237);const gd=c.guide&&c.guide.lvl===2&&c.guide.k>0.2&&c.v>0.6?Math.atan(c.yawRate*spec.wb/c.v)/0.8:null;S.gs=(S.gs||0)+((gd==null?0:gd)-(S.gs||0))*Math.min(1,dt*10);m.steers.forEach(h=>h.rotation.y=gd==null?c.steer*lock*0.8:Math.max(-0.55,Math.min(0.55,S.gs)));m.wheels.forEach(w=>w.rotation.x+=c.v*dt/(w.userData.rad||0.35));
   const G=m.glb;if(G){G.glow+=((c.brakeOn||S.mode==="walk"?1:0)-G.glow)*(1-Math.exp(-dt*(c.brakeOn?24:10)));const haz=S.mode==="walk"?(Math.sin(S.t*4)>0?1:0.15):G.glow;
     G.glows.forEach(s=>{const v=haz>0.03;s.visible=v;if(v)s.material.opacity=Math.min(1,haz);});
     if(G.real){m.tailMat.emissive.setRGB(0.52+1.8*haz,0.004+0.32*haz,0.003+0.09*haz);m.tlens.emissive.setRGB(0.36+1.5*haz,0.002+0.17*haz,0.002+0.045*haz);m.tailMat.emissiveIntensity=m.tlens.emissiveIntensity=1;}
@@ -437,19 +437,22 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   try{s.renderer.dispose();s.renderer.forceContextLoss();}catch(e){}
   document.body.classList.remove("rw-on");S=null;RW.S=null;};
 
-/* ---------- controls (jobs 1224-0840, 1224-0949): wheel or arrows, how quick it feels, lane help, town or racing speed, brake help ---------- */
-function readCtl(){const p=readRw(),f=p.feel;return{wheel:p.steer!=="arrows",feel:f===1||f===2?f:0,help:p.lane!==0,real:p.speed!=="fast",aid:p.aid!==0};}
-RW.setCtl=function(o){if(!S)return;Object.assign(S.ctl,o);const c=S.ctl;saveRw({steer:c.wheel?"wheel":"arrows",feel:c.feel,lane:c.help?1:0,speed:c.real?"real":"fast",aid:c.aid?1:0});if(S.Q)S.Q.real=c.real;RWUI.ctlChanged(S);};
-/* gamepad: left stick or d-pad steers, right trigger or A = DRIVE, left trigger = STOP, B = REVERSE (hold) */
+/* ---------- controls (jobs 1224-0840, 1224-0949): wheel or arrows, how quick it feels, driving help (dh 2 Full, 1 Some, 0 Off), lane help, town or racing speed, brake help. "str" is a new name on purpose: everybody starts with the big arrows once ---------- */
+function readCtl(){const p=readRw(),f=p.feel;return{dh:p.dh===0||p.dh===1?p.dh:2,wheel:p.str==="wheel",feel:f===1||f===2?f:0,help:p.lane!==0,real:p.speed!=="fast",aid:p.aid!==0};}
+RW.setCtl=function(o){if(!S)return;Object.assign(S.ctl,o);const c=S.ctl;saveRw({dh:c.dh,str:c.wheel?"wheel":"arrows",feel:c.feel,lane:c.help?1:0,speed:c.real?"real":"fast",aid:c.aid?1:0});if(S.Q)S.Q.real=c.real;RWUI.ctlChanged(S);};
+/* gamepad: left stick or d-pad steers, right trigger or A = DRIVE, left trigger or B = REVERSE (it brakes first, like the button) */
 function readPad(S){if(!navigator.getGamepads||(!S.pad&&S.frame%60))return null;let g=null;try{g=[...navigator.getGamepads()].find(q=>q&&q.connected&&q.axes.length>1);}catch(e){}S.pad=!!g;if(!g)return null;
   const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0,ax=g.axes[0]||0,q=Math.abs(ax),dz=0.12;let st=q<=dz?0:Math.sign(ax)*Math.min(1,(q-dz)/(0.96-dz));if(b(14))st=-1;if(b(15))st=1;
-  return{steer:st,gas:Math.max(b(7)>0.05?b(7):0,b(0)),brake:b(6)>0.05?b(6):0,rev:b(1),walk:[ax,g.axes[1]||0]};}
+  return{steer:st,gas:Math.max(b(7)>0.05?b(7):0,b(0)),rev:Math.max(b(6)>0.3?1:0,b(1)),walk:[ax,g.axes[1]||0]};}
+/* where the driving help is going: the job, the story, or a place picked on the map */
+RW.dest=function(S){if(S.Q&&window.RWQV){const w=S.qv&&S.qv.way;return w?w.dest||null:null;}return S.nav||null;};
+RW.driveTo=function(p){if(!S)return;S.navN=(S.navN||0)+1;S.nav=p?{x:p.x,z:p.z,yaw:p.yaw,name:p.name,hwy:p.hwy?1:0,key:"nav"+S.navN,stop:1}:null;if(S.qv){S.qv.follow=null;S.qv.way=null;S.qv.rk="";}};
 /* ---------- per frame ---------- */
 function readInput(S){const k=S.keys,i={steer:0,gas:0,brake:0,rev:0};if(k.has("arrowleft")||k.has("a"))i.steer-=1;if(k.has("arrowright")||k.has("d"))i.steer+=1;if(k.has("arrowup")||k.has("w"))i.gas=1;if(k.has("arrowdown")||k.has("s"))i.rev=1;if(k.has(" "))i.brake=1;if(i.gas&&i.rev){const L=[...k].filter(q=>["arrowup","w","arrowdown","s"].includes(q)).pop();if(L==="arrowup"||L==="w")i.rev=0;else i.gas=0;}   // both held: the newest key counts
-  const pd=readPad(S);if(pd){if(pd.steer)i.steer=pd.steer;if(pd.gas)i.gas=pd.gas;if(pd.brake)i.brake=pd.brake;if(pd.rev>0.5&&!pd.gas){i.rev=1;i.gas=0;}}
-  S.keySteer=i.steer;const t=S.touch||{};if(t.steer)i.steer=t.steer;if(t.gas){i.gas=1;i.rev=0;}if(t.rev){i.rev=1;i.gas=0;}if(t.brake)i.brake=1;
+  const pd=readPad(S);if(pd){if(pd.steer)i.steer=pd.steer;if(pd.gas)i.gas=pd.gas;if(pd.rev>0.5&&!pd.gas){i.rev=1;i.gas=0;}}
+  S.keySteer=i.steer;const t=S.touch||{},dg=!(pd&&pd.steer)&&(!t.steer||!S.ctl.wheel);if(t.steer)i.steer=t.steer;if(t.gas){i.gas=1;i.rev=0;}if(t.rev){i.rev=1;i.gas=0;}if(t.brake)i.brake=1;
   // steering on keys/touch: -1..1 is "left..right" on screen; the sim's +steer turns toward +yaw (left when looking down +z) so flip
-  i.easy=1;i.steer=-i.steer;i.feel=S.ctl.feel;i.help=S.ctl.help?1:0;i.hold=1;i.real=S.ctl.real?1:0;i.aid=S.ctl.aid?S.TR:null;if(S.hook&&S.hook.easy!=null)i.hold=i.real=i.aid=i.feel=i.help=null;/* a test driver that brings its own steering */if(S.hook)for(const k in S.hook)if(S.hook[k]!=null)i[k]=S.hook[k];return i;}
+  i.easy=1;i.steer=-i.steer;i.feel=S.ctl.feel;const dh=S.ctl.dh;i.dh=dh;i.dig=dh&&dg?1:0;i.help=!dh&&S.ctl.help?1:0;i.hold=1;i.real=S.ctl.real?1:0;i.aid=dh===2||S.ctl.aid?S.TR:null;i.tr=S.TR;i.pick=S.pickT>S.t?S.pickV:null;i.dest=dh===2?RW.dest(S):null;if(S.hook&&S.hook.easy!=null)i.hold=i.real=i.aid=i.feel=i.help=i.dh=i.dig=i.tr=i.pick=i.dest=null;/* a test driver that brings its own steering */if(S.hook)for(const k in S.hook)if(S.hook[k]!=null)i[k]=S.hook[k];return i;}
 function frame(now){if(!S)return;S.raf=requestAnimationFrame(frame);if(!S.cv.isConnected){RW.stop();return;}
   const dt=Math.min(0.05,Math.max(0.001,(now-(S.last||now-16))/1000));S.last=now;S.frame++;
   const t0=performance.now();try{tick(S,S.paused?0:dt,now);S.tickMs=(S.tickMs||0)*0.9+(performance.now()-t0)*0.1;}catch(e){if(S.errors.length<20)S.errors.push(String(e&&e.stack||e).slice(0,300));console.error(e);}}
@@ -478,7 +481,7 @@ function stepDown(S){if(S.Q)RWQV.lowQ(S);if(S.fx.glow||S.fx.blur){S.fx.glow=S.fx
   if(S.TR.n>16){S.TR.n=16;S.PD.n=6;S.stepped=(S.stepped||[]).concat("pools low");}}
 function simStep(S,dt){const W=S.W;
   if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1,rev:0,hold:1,real:S.ctl.real?1:0}:readInput(S);if(S.Q){S.Q.real=S.ctl.real;RWQV.input(S,inp);if(inp.hold&&S.qv&&(S.qv.hold||S.Q.state==="active"&&S.Q.count>0)){inp.brake=1;inp.rev=0;}}
-    S.lastInp=inp;
+    S.lastInp=inp;navStep(S);
     const ev=RWS.carStep(W,S.car,inp,dt);const ev2=RWS.carVsTraffic(W,S.car,S.TR,dt);const e=Math.max(ev,ev2);
     if(e>3&&!S.life){S.shake=Math.min(0.4,e/60);if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
     const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/(S.ctl.real?80:250))*0.15,Math.max(inp.gas||0,(inp.rev||0)*0.6)*(S.car.aidNow?0.3:1),S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas&&!inp.rev);}catch(x){}
@@ -492,7 +495,7 @@ function simStep(S,dt){const W=S.W;
   const D=RWS.districtAt(S.M,px,pz);if(D.id!==S.district){S.district=D.id;RWUI.districtChip(S,D.name);}}
 
 /* ---------- actions used by the UI ---------- */
-RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3)return false;const c=S.car,spec=RWS.RW_CARS[c.id];S.car.v=0;
+RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3)return false;const c=S.car,spec=RWS.RW_CARS[c.id];S.car.v=0;S.car.guide=null;S.car.thin=false;
   const side=[Math.cos(c.yaw),-Math.sin(c.yaw)];   // the car's left; try the kerb side (right, away from traffic) first, then the left
   let best=null;for(const sg of [-1,1]){const x=c.x+side[0]*sg*(spec.w/2+1.6),z=c.z+side[1]*sg*(spec.w/2+1.6);if(!RWS.blockedAt(S.W,x,z,0.35)&&RWS.surfaceAt(S.W,x,z)!=="water"){best=[x,z];break;}}
   if(!best)best=[c.x-Math.sin(c.yaw)*(spec.len/2+0.8),c.z-Math.cos(c.yaw)*(spec.len/2+0.8)];
@@ -500,13 +503,13 @@ RW.getOut=function(){if(!S||S.mode!=="drive"||Math.abs(S.car.v)*2.237>3)return f
 RW.getIn=function(){if(!S||S.mode!=="walk")return false;const d=Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z);if(d>4.5)return false;S.mode="drive";S.blend=0.4;S.cy=S.car.yaw;S.car.rev=false;GPA.startEngine();RWUI.modeChanged(S);return true;};
 RW.bringCar=function(){if(!S||S.mode!=="walk")return false;const lp=RWS.nearestLanePoint(S.W,S.walk.x,S.walk.z,{noHwy:true});if(!lp)return false;RWS.trafficClear(S.TR,S.W,lp.x,lp.z,40);
   // park it at the kerb side of the lane, beside the walker
-  S.car.x=lp.x;S.car.z=lp.z;S.car.yaw=lp.yaw;S.car.v=0;S.car.y=RWS.heightAt(S.W,lp.x,lp.z);S.car.pin=null;return true;};
+  S.car.x=lp.x;S.car.z=lp.z;S.car.yaw=lp.yaw;S.car.v=0;S.car.y=RWS.heightAt(S.W,lp.x,lp.z);S.car.pin=null;S.car.guide=null;S.car.thin=false;return true;};
 RW.teleport=function(where){if(!S)return false;let p=where;if(typeof where==="string"){p=S.M.pois.find(q=>q.id===where);if(!p)return false;p=[p.x,p.z,p.yaw];}
   const lp=RWS.nearestLanePoint(S.W,p[0],p[1],p[2]!=null?{yaw:p[2]}:{});const ok=lp&&lp.d<12;const x=ok?lp.x:p[0],z=ok?lp.z:p[1],yaw=ok?lp.yaw:(p[2]||0);
   if(S.mode==="walk"){S.mode="drive";GPA.startEngine();RWUI.modeChanged(S);}
-  Object.assign(S.car,{x,z,yaw,v:0,yawRate:0,steer:0,rev:false,stuck:false,stuckT:0,pin:null,stuckX:null,ck:null,vc:null,aidA:null});S.cy=yaw;S.cam.position.set(x-Math.sin(yaw)*9,S.car.y+4,z-Math.cos(yaw)*9);
+  Object.assign(S.car,{x,z,yaw,v:0,yawRate:0,steer:0,rev:false,stuck:false,stuckT:0,pin:null,stuckX:null,ck:null,vc:null,aidA:null,guide:null,thin:false});S.cy=yaw;S.cam.position.set(x-Math.sin(yaw)*9,S.car.y+4,z-Math.cos(yaw)*9);
   RWS.trafficClear(S.TR,S.W,x,z,80);S.furnAt=null;S.last=null;return true;};
-RW.backOnRoad=function(){if(!S)return;const c=S.car,lp=RWS.nearestLanePoint(S.W,c.x,c.z,{noHwy:false});if(!lp)return;Object.assign(c,{x:lp.x,z:lp.z,yaw:lp.yaw,v:0,stuck:false,stuckT:0,rev:false,pin:null,stuckX:null,ck:null,vc:null,aidA:null});RWS.trafficClear(S.TR,S.W,lp.x,lp.z,25);S.cy=lp.yaw;};
+RW.backOnRoad=function(){if(!S)return;const c=S.car,lp=RWS.nearestLanePoint(S.W,c.x,c.z,{noHwy:false});if(!lp)return;Object.assign(c,{x:lp.x,z:lp.z,yaw:lp.yaw,v:0,stuck:false,stuckT:0,rev:false,pin:null,stuckX:null,ck:null,vc:null,aidA:null,guide:null,thin:false});RWS.trafficClear(S.TR,S.W,lp.x,lp.z,25);S.cy=lp.yaw;};
 RW.switchCar=function(id){if(!S||!RWS.RW_CARS[id])return Promise.resolve(false);if(id===S.car.id)return Promise.resolve(true);S.switching=id;
   return loadModel(id).then(src=>{if(!S)return false;S.switching=null;if(!src)return false;const m=buildCarModel(S,id,src);const top=RWS.RW_CARS[id].top/2.237;if(S.dmgBy){S.dmgBy[S.car.id]=S.car.dmg;S.car.dmg=S.dmgBy[id]||RWS.newDamage();}S.car.pin=null;S.car.id=id;S.car.v=Math.min(S.car.v,top);setCarModel(S,m);saveRw({car:id});return true;},()=>{if(S)S.switching=null;return false;});};
 /* the colour a car came with (the adventure can put another one on top, in the city only) */
@@ -514,6 +517,8 @@ RW.ownPaint=id=>id==="suv"?RW_SUV.paint:gpGlbPaintFor(carDef(id),false);
 RW.repaint=function(){if(!S)return Promise.resolve(false);const id=S.car.id;return loadModel(id).then(src=>{if(!S||!src||S.car.id!==id)return false;setCarModel(S,buildCarModel(S,id,src));return true;});};
 RW.save=saveRw;
 RW.setCam=function(m){if(S)S.camMode=m;};
+/* the picked place is reached */
+function navStep(S){const n=S.nav;if(!n||S.mode!=="drive")return;const d=Math.hypot(n.x-S.car.x,n.z-S.car.z);if(d<14&&Math.abs(S.car.v)<1.2){const t=n.name;RW.driveTo(null);RWUI.note(S,RW_TEXT.here.replace("#",t),true);}}
 /* free and always available: no coins, no waiting */
 RW.fixCar=function(){return!!(S&&S.life&&window.RWL&&RWL.fix(S));};
 RW.setWeather=function(w){if(S&&S.life)S.life.wx=w;};
@@ -526,7 +531,7 @@ function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
   get signalAhead(){return S&&S.sigAhead||null;},get ringPosts(){return S?S.ringPosts:0;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},
   sigSlots(node,ns){if(!S||!S.sig)return[];const out=[];S.sig.heads.forEach(H=>{if(H.node===node&&H.ns===ns)H.slots.forEach(i=>{const s=S.sig.slots[i];out.push({c:s.c,x:s.x,y:s.y,z:s.z});});});return out;},
-  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get city(){return S?(S.X?"real":"old"):null;},get look(){return RW.setLook();},stepDown(){if(S)stepDown(S);},get life(){return S&&S.life&&window.RWL?RWL.info(S):null;},fixCar(){return RW.fixCar();},get aid(){return S?{on:!!S.car.aidNow,a:S.car.aidA}:null;},get cruise(){return S?{cls:S.car.ck,mph:(S.car.vc||0)*2.237}:null;},get ctl(){return S?Object.assign({},S.ctl):null;},get wheel(){return S&&S.wh?{a:S.wh.a,held:S.wh.id!=null,steer:S.touch.steer}:null;},get quest(){return S&&S.Q?RWQV.info(S):null;},weather(w){RW.setWeather(w);},resume(){if(S){cancelAnimationFrame(S.raf);S.last=null;S.raf=requestAnimationFrame(frame);}},draw(dt){if(S){fxGlow(S);S.renderer.render(S.scene,S.cam);fxBlur(S,dt||0);}},get furn(){return S?S.furnCount:0;},
+  project(x,y,z){if(!S)return null;const v=new THREE.Vector3(x,y,z),cs=v.clone().applyMatrix4(S.cam.matrixWorldInverse);v.project(S.cam);const r=S.cv.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height,cs.z<0];},get engine(){return!!(window.GPA&&GPA.eng);},get tickMs(){return S?S.tickMs:0;},get low(){return S?S.lo:null;},get city(){return S?(S.X?"real":"old"):null;},get look(){return RW.setLook();},stepDown(){if(S)stepDown(S);},get life(){return S&&S.life&&window.RWL?RWL.info(S):null;},fixCar(){return RW.fixCar();},get aid(){return S?{on:!!S.car.aidNow,a:S.car.aidA}:null;},get cruise(){return S?{cls:S.car.ck,mph:(S.car.vc||0)*2.237}:null;},get guide(){const g=S&&S.car.guide;return g?{on:g.on,lvl:g.lvl,wait:g.wait||null,held:!!g.held,win:g.win?g.win.X.map(o=>o.turn).join(""):"",turn:g.win?g.win.turn:null,ons:g.ons,offs:g.offs,why:g.why||null,turns:g.turns||0,last:g.last||null}:null;},get nav(){return S?S.nav||null:null;},driveTo(p){RW.driveTo(p);},get ctl(){return S?Object.assign({},S.ctl):null;},get wheel(){return S&&S.wh?{a:S.wh.a,held:S.wh.id!=null,steer:S.touch.steer}:null;},get quest(){return S&&S.Q?RWQV.info(S):null;},weather(w){RW.setWeather(w);},resume(){if(S){cancelAnimationFrame(S.raf);S.last=null;S.raf=requestAnimationFrame(frame);}},draw(dt){if(S){fxGlow(S);S.renderer.render(S.scene,S.cam);fxBlur(S,dt||0);}},get furn(){return S?S.furnCount:0;},
   input(o){if(S)S.hook=o?Object.assign({},o):null;},walkInput(o){if(S)S.walkHook=o||null;},teleport(w){return RW.teleport(w);},pause(b){if(S)S.paused=!!b;},
   stepSim(n,dt){if(!S)return;for(let i=0;i<n;i++)simStep(S,dt||1/60);},trafficDebug(){if(!S)return[];return S.TR.cars.map(c=>{const p=RWS.pathAt(c.piece.path,c.s);return{id:c.id,type:c.type,mph:c.v*2.237,lat:Math.hypot(p.x-c.lx,p.z-c.lz)+Math.abs(c.off||0),x:c.x,z:c.z,yaw:c.yaw,len:c.len,w:c.w,hwy:c.piece.cls==="hwy",brake:c.brake};});},
   trafficMin(){if(!S)return null;return{spawn:S.TR.spawnLog.slice(-50)};},getOut(){return RW.getOut();},getIn(){return RW.getIn();},switchCar(id){return RW.switchCar(id);},S:()=>S};}

@@ -122,7 +122,7 @@ function atlas(wash){const c=document.createElement("canvas");c.width=1024;c.hei
   x.fillStyle="#8c2f22";x.fillRect(512,260,504,124);x.fillStyle="#f4efe2";x.fillText("PETROL",764,325);
   x.fillStyle="#23456f";x.fillRect(864,4,156,156);x.fillStyle="#fff";x.font="700 124px "+F;x.fillText("P",942,88);
   if(wash){x.fillStyle="#2468a8";x.fillRect(512,392,504,116);x.fillStyle="#fff";x.font="700 76px "+F;x.fillText("CAR WASH",764,453);}
-  x.fillStyle="#f4efe2";x.font="700 60px "+F;x.fillStyle="#2a2c2f";x.fillRect(0,392,504,116);x.fillStyle="#f2c230";x.fillText("STOP HERE",252,452);
+  x.fillStyle="#f4efe2";x.font="700 60px "+F;x.fillStyle="#2a2c2f";x.fillRect(0,392,504,116);x.fillStyle="#f2c230";x.fillText("PARK HERE",252,452);
   const t=new THREE.CanvasTexture(c);t.encoding=THREE.LinearEncoding;t.anisotropy=8;return t;}
 const UV=(x,y,w,h)=>[[x/1024,1-(y+h)/512],[(x+w)/1024,1-(y+h)/512],[(x+w)/1024,1-y/512],[x/1024,1-y/512]],GREYUV=[0.99,0.02];
 function flatMat(S,o){const T=THREE;if(S.X)return S.X.wp(S,S.rstd(Object.assign({vertexColors:true,roughness:0.85},o)),{key:"life"+(o.map?"M":"")+(o.k||"")});const m=new T.MeshLambertMaterial(Object.assign({vertexColors:true},o));m.userData.lin=1;return m;}
