@@ -34,7 +34,9 @@ const TASKS=[
 const BY={};TASKS.forEach(t=>{BY[t.id]=t;});
 /* seconds the test driver needs (tools/par.js measures them); par = x1.6, a clock that can run out = x3 */
 const DRIVER=/*PAR*/{taxi1:62,taxi2:106,taxi3:138,taxi4:191,del1:70,del2:97,del3:181,del4:228,res1:154,res2:55,res3:151,pup1:197,pup2:154,pup3:230,park1:54,park2:37,park3:36,tt1:53,tt2:62,tt3:310}/*PAR*/;
-const parOf=id=>DRIVER[id]?Math.round(DRIVER[id]*1.6):120,limitOf=id=>DRIVER[id]?Math.round(DRIVER[id]*3):1e9;
+/* the same driver at town speed (job 1224-0949, tools/tasks_all.sh): only the tasks that take longer there. Q.real picks the clock */
+const DRIVER_TOWN={taxi2:115,taxi4:210,del2:114,del4:238,res3:194,pup1:207,pup2:182,park1:55,park3:37,tt1:62,tt2:66,tt3:331},secs=(id,real)=>real&&DRIVER_TOWN[id]||DRIVER[id];
+const parOf=(id,real)=>DRIVER[id]?Math.round(secs(id,real)*1.6):120,limitOf=(id,real)=>DRIVER[id]?Math.round(secs(id,real)*3):1e9;
 
 /* ---------- the story: The Fable City Fair ---------- */
 const CHAPTERS=[
@@ -176,7 +178,7 @@ function cancel(Q){if(Q.state==="offer"){Q.sleep=Q.W.q.marks[Q.offer].p;Q.state=
 function puzzle(Q,pick){const n=next(Q);if(!n||n.k!=="riddle")return false;if(pick!==n.c.riddle.a)return false;Q.prog.puz.push(n.c.n);say(Q,"solved",{ch:n.c.n});return true;}
 function gains(Q){const now=unlocked(Q.prog),out=[];for(const r of REWARDS)if(now.has(r.id)&&!Q.have.has(r.id))out.push(r);Q.have=now;if(out.length)say(Q,"reward",{list:out});return out;}
 function drv(Q,why){if(!ON.driver)return;Q.prog.gd++;say(Q,"gdstar",{why});gains(Q);}
-function finish(Q){const c=Q.cur,id=c.id,par=parOf(id);let st;
+function finish(Q){const c=Q.cur,id=c.id,par=parOf(id,Q.real);let st;
   if(c.type==="parking")st=Math.max(1,(Q.neat>0.75?3:Q.neat>0.4?2:1)-(Q.touch?1:0));else if(c.type==="puppy")st=3-(Q.smooth<0.6?1:0);else if(c.type==="trial")st=Q.t<=par*0.8125?3:Q.t<=par*1.25?2:1;else st=(Q.smooth>=0.9?1:0)+(Q.t<=par?1:0)+1;
   const first=!Q.prog.done[id];Q.prog.done[id]=Math.max(Q.prog.done[id]||0,st);Q.state="done";Q.goal=null;const n=next(Q);
   say(Q,"finish",{id,stars:st,first,t:Q.t,smooth:Q.smooth,story:n&&n.k!=="task"&&first?n.k:null});if(Q.smooth>=0.9&&c.type!=="trial"&&Q.block<=0)drv(Q,"smooth");gains(Q);}
@@ -207,7 +209,7 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const drive=ctx.drive!==false,m=Math.a
   if(Q.count>0){const a=Math.ceil(Q.count);Q.count-=dt;const b=Math.ceil(Math.max(0,Q.count));if(a!==b)say(Q,"count",{n:b});return;}
   Q.t+=dt;const c=Q.cur,g=q.marks[c.id].st[Q.stage],s=Q.st;
   if(car.latA>9)Q.smooth-=0.06*dt;if(Q.lastV-Math.abs(car.v)>7*dt&&Math.abs(car.v)*MPH>42)Q.smooth-=0.12*dt;Q.lastV=Math.abs(car.v);Q.smooth=clamp(Q.smooth,0,1);
-  if(c.clock==="hard"&&Q.t>limitOf(c.id)){Q.state="timeup";Q.goal=null;say(Q,"timeup",{id:c.id});return;}
+  if(c.clock==="hard"&&Q.t>limitOf(c.id,Q.real)){Q.state="timeup";Q.goal=null;say(Q,"timeup",{id:c.id});return;}
   let ok=0;
   if(s.k==="stop"){if(Math.hypot(g.x-car.x,g.z-car.z)<g.r&&m<2.5){Q.stopT+=dt;if(Q.stopT>0.8)ok=1;}else Q.stopT=0;}
   else if(s.k==="gate"){if(gateHit(g,car))ok=1;}
@@ -219,6 +221,6 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const drive=ctx.drive!==false,m=Math.a
   if(ok){if(Q.stage+1<c.stages.length){const from=s,spot=Q.spot;stageOn(Q);say(Q,"stage",{n:Q.stage,did:from.k,got:from.got||null,pet:from.pet||null,x:spot?spot.fx:g.x,z:spot?spot.fz:g.z});}else finish(Q);}}
 
 const HINT=100;
-const RWQ={v:1,HINT,ON,TASKS,BY,CHAPTERS,LAND,OPENS,RAMPS,STARS,REWARDS,MILES,BAYS,DRIVER,FIG,world,path,load,dump,init,step,start,cancel,retry,close,puzzle,next,chapter,avail,markers,unlocked,stickers,starCount,heat,shown,bayFit,quiet,parOf,limitOf,clearLine};
+const RWQ={v:1,HINT,ON,TASKS,BY,CHAPTERS,LAND,OPENS,RAMPS,STARS,REWARDS,MILES,BAYS,DRIVER,DRIVER_TOWN,FIG,world,path,load,dump,init,step,start,cancel,retry,close,puzzle,next,chapter,avail,markers,unlocked,stickers,starCount,heat,shown,bayFit,quiet,parOf,limitOf,clearLine};
 G.RWQ=RWQ;if(typeof module!=="undefined")module.exports=RWQ;
 })(typeof window!=="undefined"?window:globalThis);

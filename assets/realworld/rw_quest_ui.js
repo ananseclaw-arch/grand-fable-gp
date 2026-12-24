@@ -107,9 +107,9 @@ V.hud=function(S,dt){const v=S.qv,Q=S.Q;
  if(S.frame%6)return;const el=$("rwTask");if(!el)return;let on=false,ic="",a="",b="",bar=0,cls="";
  if(Q.state==="active"){const c=Q.cur,s=Q.st;on=true;ic=c.type;const left=v.route?metres(V.left(S)):"";
   if(s.k==="find"){a=T.find[s.pet];b=Q.goal?left:Q.warm?(Q.warm>0?T.warmer:T.colder):"";bar=Math.max(0.05,RWQ.heat(Q,S.car));cls="heat";}
-  else if(s.k==="gate"){a=T.gate.replace("#",Q.stage+1).replace("~",c.stages.length);b=clock(Q.t);cls="clock";bar=1-Math.min(1,Q.t/(RWQ.parOf(c.id)*1.25));}
+  else if(s.k==="gate"){a=T.gate.replace("#",Q.stage+1).replace("~",c.stages.length);b=clock(Q.t);cls="clock";bar=1-Math.min(1,Q.t/(RWQ.parOf(c.id,Q.real)*1.25));}
   else if(s.k==="park"){a=s.to;b=Q.fit&&Q.fit.ok?T.good:left;}
-  else{a=s.to;b=left;if(c.clock){cls="clock";bar=1-Math.min(1,Q.t/RWQ.parOf(c.id));}}}
+  else{a=s.to;b=left;if(c.clock){cls="clock";bar=1-Math.min(1,Q.t/RWQ.parOf(c.id,Q.real));}}}
  else if(Q.state==="free"&&v.way){on=true;const w=v.way;ic=w.follow?RWQ.BY[w.follow].type:"story";const ch=RWQ.chapter(Q);a=w.follow?RWQ.BY[w.follow].name:ch&&ch.riddle?RWQ.LAND[ch.riddle.a]:"Wise Lion Park";b=v.route?metres(V.left(S)):"";}
  const k=[on,ic,a,b,cls].join("|");if(k!==v.hk){v.hk=k;el.classList.toggle("on",on);$("rw").classList.toggle("q-bar",on);el.classList.toggle("clock",cls==="clock");el.classList.toggle("heat",cls==="heat");if(on){if(v.hic!==ic){v.hic=ic;$("rwTaskI").innerHTML=V.svg(ic,30);}const t=el.querySelector(".t");t.children[0].textContent=a;t.children[1].textContent=b;t.children[1].style.color=cls==="heat"&&!Q.goal?(Q.warm>0?"#ffb35c":"#9cc9f5"):"";el.setAttribute("aria-label",a+" "+b);}}
  if(on&&cls){const i=el.querySelector(".bar");i.style.transform="scaleX("+bar.toFixed(3)+")";i.style.background=cls==="heat"?(bar>0.6?"#ff8c00":bar>0.3?"#f2c21b":"#5fa8e8"):"";}
