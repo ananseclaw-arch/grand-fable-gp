@@ -151,7 +151,7 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 @media (max-height:365px){#rwPads{--dh:108px;--rh:72px}.rw-aid{bottom:calc(124px + var(--sb))}}
 @media (max-height:500px) and (max-width:760px){#rw:has(.rw-pill.on) #rwDial{display:none}}
 .rw-ctl .rw-btn{flex:none}
-@media (max-width:699px) and (min-height:501px){.rw-turning:not(.q-bar) .rw-note{top:calc(312px + var(--st))}}
+@media (max-width:699px) and (min-height:501px){.rw-turning:not(.q-bar) .rw-note{top:auto;bottom:calc(100% - 228px - var(--st))}}
 @media (max-width:389px) and (min-height:501px){#rwTurn{gap:7px}#rw #rwTurn button{width:58px;height:58px}#rwTurn svg{width:35px;height:35px}}
 @media (max-width:430px){.rw-chip{left:calc(50% + 31px)}}
 @media (max-width:699px) and (min-height:501px){#rw:not(.rw-arw) .rw-pill{bottom:calc(var(--wh) + 80px + var(--sb))}}
