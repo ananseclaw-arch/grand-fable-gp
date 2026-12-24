@@ -120,7 +120,7 @@ RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style"
 @media (max-height:500px){#rwDial{bottom:calc(12px + var(--sb));right:calc(230px + var(--sr));width:104px;height:104px}#rwMini{width:84px;height:84px}.rw-k{width:68px;height:68px}.rw-k.gas{width:80px;height:96px}.rw-chip{top:calc(10px + var(--st))}}
 /* steering wheel + gear switch (job 1224-0840) */
 #rw{--wh:min(168px,calc(100vw - 210px))}
-#rwWh{position:absolute;left:calc(12px + var(--sl));bottom:calc(16px + var(--sb));width:var(--wh);height:var(--wh);pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}
+#rwWh{position:absolute;left:calc(12px + var(--sl));bottom:calc(16px + var(--sb));width:var(--wh);height:var(--wh);pointer-events:none;border-radius:50%;box-shadow:0 3px 8px rgba(0,0,0,.35)}
 #rwWh .mk{fill:#ff8c00}#rwWh .rim{stroke:#1b1e26}#rwWh.on .rim{stroke:#2c313d}#rwWh.on .edge{stroke:rgba(255,255,255,.75)}
 .rw-arw #rwWh{display:none}#rw:not(.rw-arw) .rw-pad.l{display:none}
 .rw-gear{position:absolute;right:calc(12px + var(--sr));bottom:calc(142px + var(--sb));width:174px;height:56px;display:flex;gap:4px;padding:4px;box-sizing:border-box;border-radius:16px;background:rgba(20,23,31,.82);border:1px solid var(--ln);touch-action:none}
