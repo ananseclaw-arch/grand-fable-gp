@@ -32,7 +32,7 @@ function volume(C,v){const K=R.TILES[v.tile],B=C.at(v.cx,v.cz),fb=B(v.tile),tr=B
     const s=Math.floor(sd*8),o=(s%K[0])/K[0];quad(fb,P,U,w,yb,top,N,v.col,[o,fl/K[1],o+bays/K[0],0],[0,0,bays/rb,fl,sd]);
     if(!v.ground)continue;
     // ground floor: 8 m modules, shops where the wall looks at a street
-    const n=Math.max(1,Math.round(w/8)),mw=w/n,mid=[P[0]+U[0]*w/2+N[0]*3,P[1]+U[1]*w/2+N[2]*3],q=RWS.nearestEdge(C.S.W,mid[0]+N[0]*6,mid[1]+N[2]*6),front=v.front||(q&&q.E&&q.d<q.E.hw+30),gs=GROUND[v.tile],st=B("street"),sg=B("sign");
+    const n=Math.max(1,Math.round(w/8)),mw=w/n,mid=[P[0]+U[0]*w/2+N[0]*3,P[1]+U[1]*w/2+N[2]*3],q=RWS.nearestEdge(C.S.W,mid[0]+N[0]*6,mid[1]+N[2]*6),front=typeof v.front==="function"?v.front(N):v.front||(q&&q.E&&q.d<q.E.hw+30),gs=GROUND[v.tile],st=B("street"),sg=B("sign");
     for(let i=0;i<n;i++){const r=hsh(P[0]+i*3.1,P[1]+N[0]*7+N[2]*3),kind=!front&&r<0.45?"service":gs[Math.floor(r*37)%gs.length],c=CELL[kind],u0=(c[0]+0.002)/2,u1=(c[0]+0.998)/2,e=682/2048,vt=c[1]*e+0.0008,vb=(c[1]+1)*e-0.0008,p=[P[0]+U[0]*mw*i,P[1]+U[1]*mw*i];
       quad(st,p,U,mw,0,GH,N,kind==="service"||kind==="lobbyG"?[1,1,1]:v.gcol,[u0,vb,u1,vt],[0.002,0,0.998,1,hsh(p[0],p[1])]);
       const shop=kind==="shop1"||kind==="shop2"||kind==="cafe";if(!shop||!front)continue;
@@ -54,6 +54,7 @@ function volume(C,v){const K=R.TILES[v.tile],B=C.at(v.cx,v.cz),fb=B(v.tile),tr=B
 function escape(b,x,z,N,y0,y1,fh){const U=[N[2],-N[0]],ir=[0.022,0.023,0.026],bx=(a0,a1,o0,o1,ya,yb)=>{const X=[x+U[0]*a0+N[0]*o0,x+U[0]*a1+N[0]*o1],Z=[z+U[1]*a0+N[2]*o0,z+U[1]*a1+N[2]*o1];box(b,Math.min(X[0],X[1]),ya,Math.min(Z[0],Z[1]),Math.max(X[0],X[1]),yb,Math.max(Z[0],Z[1]),ir);};
   for(let y=y0;y<y1-1;y+=fh){bx(-2.1,2.1,0.05,1.1,y,y+0.06);for(const h of[0.5,0.98])bx(-2.1,2.1,1.06,1.1,y+h,y+h+0.04);for(let a=-2.1;a<=2.1;a+=0.6)bx(a,a+0.03,1.06,1.1,y,y+1);for(const s of[-2.1,2.07])bx(s,s+0.03,0.05,1.1,y+0.96,y+1);
     if(y+fh<y1-1){const n=9;for(let i=0;i<n;i++){const a=-1.4+2.6*i/n;bx(a,a+0.24,0.35,0.85,y+fh*i/n+0.15,y+fh*i/n+0.18);}}}}
+R.kit={Batch,quad,poly,box,mesh,volume,lin,hsh};   // the same bricks for the other builders (rw_town_art.js)
 const PICK={0:["glassA","glassA","panel"],4:["glassB","glassB","glassA"],1:["stone","tan","white","stone"],2:["brick","brick","tan","white","brick"],3:["conc","panel","white","tan"]};
 function tint(tile,r,r2){const k=0.86+r*0.26;if(tile==="glassA"||tile==="glassB")return[k,k,k];const w=(r2-0.5)*0.12;return[k*(1+w),k,k*(1-w)];}
 R.buildings=function(S){S.extra=[];const M=S.M,ch={},C={S,names:0,shops:R.shopNames(),at(x,z){const k=Math.floor(x/420)+","+Math.floor(z/420),g=ch[k]||(ch[k]={});return m=>g[m]||(g[m]=Batch());}};S.RC=C;R._ch=ch;
@@ -95,7 +96,7 @@ function lawns(S,g,k){const W=S.W,c=[0.40,0.385,0.355],y=LIFT+0.02;S.lawns=[];co
   const M=S.M;for(const D of M.districts){if(D.id!=="downtown"&&D.id!=="midtown")continue;for(const b of D.blds){const[cx,cz,w,d]=b;for(const[nx,nz]of[[1,0],[-1,0],[0,1],[0,-1]])for(const t of[-0.28,0.28]){const L=(nx?d:w)*0.36;if(L<9)continue;for(const wd of[13,8,5]){const o=(nx?w/2:d/2)+3.4+wd/2,px=cx+nx*o+(nz?t*w:0),pz=cz+nz*o+(nx?t*d:0),hx=nx?wd/2:L/2,hz=nx?L/2:wd/2,q=[px-hx,pz-hz,px+hx,pz+hz];if(!ok(...q))continue;S.lawns.push(q);poly(g,[[q[0],y,q[3]],[q[2],y,q[3]],[q[2],y,q[1]],[q[0],y,q[1]]],[0,1,0],[1,1,1]);
     const e=0.22;for(const r of[[q[0]-e,q[1]-e,q[2]+e,q[1]],[q[0]-e,q[3],q[2]+e,q[3]+e],[q[0]-e,q[1],q[0],q[3]],[q[2],q[1],q[2]+e,q[3]]])box(k,r[0],LIFT-0.02,r[1],r[2],y+0.03,r[3],c,"bot");break;}}}}}
 /* how high the drawn pavement stands above the sim's flat ground at a point (cars, people and lamps are lifted onto it) */
-R.lift=function(S,x,z){if(S.W.yard){const y=S.W.yard(x,z);if(y)return y==="grass"?0:0.06;}if(x<-1225||x>1225||z>1085||z<-1085)return 0;const s=RWS.surfaceAt(S.W,x,z);return s==="walk"||s==="grass"?(RWS.heightAt(S.W,x,z)>0.05?0.06:LIFT):0;};
+R.lift=function(S,x,z){if(S.W.town){const y=RWT.lift(S.W.town,x,z);if(y!=null)return y;}if(S.W.yard){const y=S.W.yard(x,z);if(y)return y==="grass"?0:0.06;}if(x<-1225||x>1225||z>1085||z<-1085)return 0;const s=RWS.surfaceAt(S.W,x,z);return s==="walk"||s==="grass"?(RWS.heightAt(S.W,x,z)>0.05?0.06:LIFT):0;};
 
 /* ---------- trees + street furniture: instanced, refreshed as the player moves ---------- */
 const TINT=[[0.92,1.0,0.86],[1.08,1.02,0.80],[0.80,0.92,0.84],[1.0,1.0,1.0],[1.14,0.98,0.72],[0.86,0.95,0.70]];

@@ -114,8 +114,9 @@ function act(PD,W,p,dt,cars,solid,wk,ctx){const r=PD.r;
   if(p.st==="goto"){const g=p.goal,d=hyp(g.x-p.x,g.z-p.z);p.gt=(p.gt||0)+dt;const m=g.mate&&PD.list.find(q=>q.id===g.mate);if(p.gt>9||(g.mate&&(!m||m.st!=="stand"))||(g.bench&&g.bench._sit!==p.id)){if(g.bench&&g.bench._sit===p.id)g.bench._sit=0;leave(PD,p);return;}
     if(d<0.22||(d<0.6&&p.gt>5)){p.v+=(0-p.v)*Math.min(1,dt*7);if(p.v>0.03){p.x+=Math.sin(p.yaw)*p.v*dt;p.z+=Math.cos(p.yaw)*p.v*dt;}const e=turn(p,g.yaw,dt,2.6);if(Math.abs(e)<0.15){p._w=0;if(g.bench){p.st="sit";p.sit=0;p.bench=g.bench;p.t=25+r()*60;p.act=r()<0.4?"text":"idle";p.sit0=[p.x-g.bench.x-Math.sin(g.yaw)*0.74,p.z-g.bench.z-Math.cos(g.yaw)*0.74,1];PD.sits++;}else if(m){m.fix=0;chat(PD,m,p);}else{p.st="stand";p.face=g.yaw;p.t=10+r()*26;p.act=g.act;}p.goal=null;}return;}
     tx=g.x;tz=g.z;vt=Math.min(p.sp,Math.sqrt(2*0.8*Math.max(0,d-0.1))+0.12);free=true;}
-  else{extend(PD,W,p);const q=nearPt(p),al=(p.x-q.x)*q.dx+(p.z-q.z)*q.dz;p.s=clamp(p.s+clamp(al,-0.3,0.4),0,p.path.len);
+  else{extend(PD,W,p);const q=nearPt(p),al=(p.x-q.x)*q.dx+(p.z-q.z)*q.dz;p.ho=Math.max(0,(p.ho||0)-dt);p.s=clamp(p.s+clamp(al,p.ho>0?0:-0.3,0.4),0,p.path.len);
     const C=p.cross,lat=C&&p.s>C.s0-2.5&&p.s<C.s1+2?clamp(p.lat,-0.9,0.9):p.lat,a=nearPt(p),look=1.5,b=R.pathAt(p.path,Math.min(p.path.len,p.s+look));tx=b.x-b.dz*lat;tz=b.z+b.dx*lat;if(p.path.len-p.s<look*0.7){tx+=b.dx*look;tz+=b.dz*look;}
+    /* a sharp corner: the point ahead is where they already stand, so go on round it */if(hyp(tx-p.x,tz-p.z)<0.8&&!(C&&!C.go&&p.s>C.s0-0.3)){p.ho=1.5;p.s=Math.min(p.path.len,p.s+dt*1.3);}
     if(C){if(p.s>=C.s1){p.cross=null;p.st="walk";PD.crossed++;p.noX=null;}
       else if(!C.go){const d=C.s0-p.s;if(d<2.6){C.chk=(C.chk||0)-dt;if(C.chk<=0){C.chk=0.25;if(d<1.6&&mayCross(PD,W,p,cars)){C.go=1;p.st="cross";}}}
         if(!C.go){vt=Math.min(vt,Math.sqrt(2*0.75*Math.max(0,d-0.05)));if(d<0.35){vt=0;C.w8+=dt;if(!C.cnt){C.cnt=1;PD.waited++;}p.st="wait";

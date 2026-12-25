@@ -181,9 +181,10 @@ function garageTick(S){if(!S.mo.home||S.mo.home.state!=="on"||S.frame%12)return;
 O.colour=(S,id)=>O.paint(S,id)||S.Q&&RWQV.paint(S,id)||RW.ownPaint(id);
 
 /* ================= the button that knows where you stand ================= */
+O.acts=[];   // later parts add their own places: f(S,me) -> {k,t,i,f} or null
 function actAt(S){if(S.sheet||S.mapOn||S.fall)return null;const m=O.me(S);if(S.mode==="walk"&&S.W.home){const u=m.x-HM.x,v=m.z-HM.z;if(Math.hypot(u-HM.bed.u,v-HM.bed.v)<HM.bed.r)return{k:"bed",t:T.bed,i:IC.bed,f:()=>sleepSheet(S)};if(S.mo.w&&Math.hypot(u-HM.desk.u,v-HM.desk.v)<HM.desk.r)return{k:"desk",t:T.desk,i:IC.bag,f:()=>O.shop(S,"home")};
    let b=null,bd=3.1;for(const[k,q]of S.mo.gar)if(k[0]==="g"&&q.m){const d=Math.hypot(q.p.x-m.x,q.p.z-m.z);if(d<bd){bd=d;b=k.slice(2);}}if(b)return{k:"take"+b,t:T.take,i:O.isBike(b)?IC.bike:IC.showroom,f:()=>take(S,b)};}
- if(S.mo.w&&S.W.home&&Math.hypot(m.x-SH.x,m.z-SH.z)<(S.mode==="walk"?17:26)&&Math.abs(S.mode==="walk"?0:S.car.v)<1)return{k:"show",t:T.look,i:IC.bag,f:()=>O.shop(S,"ride")};return null;}
+ if(S.mo.w&&S.W.home&&Math.hypot(m.x-SH.x,m.z-SH.z)<(S.mode==="walk"?17:26)&&Math.abs(S.mode==="walk"?0:S.car.v)<1)return{k:"show",t:T.look,i:IC.bag,f:()=>O.shop(S,"ride")};for(const f of O.acts){const r=f(S,m);if(r)return r;}return null;}
 /* the one you were driving goes to its own place in the garage; this one is yours to drive out */
 function take(S,id){const p=slotG(S,id);if(S.switching)return;RW.switchCar(id).then(ok=>{if(!ok||RW.S!==S)return;Object.assign(S.car,{x:p.x,z:p.z,yaw:p.yaw,v:0,yawRate:0,steer:0,rev:false,pin:null,stuck:false,stuckT:0,guide:null,thin:false});S.mo.down=0;S.walk.x=p.x;S.walk.z=p.z;RW.getIn();RWUI.toast(S,RW_TEXT.nowDriving+RWS.RW_CARS[id].name);});}
 function sleepSheet(S){S.paused=true;const L=on("night")&&S.life&&S.life.clock?T.wakes:[];RWUI.openSheet(S,'<h2>'+T.bedT+'</h2><p class="sub">'+T.bedS+'</p><div class="mo-grid two">'+(L.length?L:[[T.bed,null]]).map((w,i)=>'<button class="rw-btn" data-w="'+i+'">'+w[0]+(w[1]==null?"":'<small>'+clock(w[1])+'</small>')+'</button>').join("")+'</div>',sh=>sh.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{RWUI.closeSheet(S);O.sleep(S,(L[+b.dataset.w]||[])[1]);}));}

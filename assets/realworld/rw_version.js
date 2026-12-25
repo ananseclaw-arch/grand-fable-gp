@@ -6,6 +6,6 @@
    leave = 1: the X leaves the city and goes back to the game's own menu. resume = 1: also remember the place when the app is put away. */
 (function(G){
 const V={id:"kids",name:"Kids Real World",def:{dh:2,wheel:false,real:true},tasks:{tasks:1,adv:1,explore:1,places:1,driver:1,rewards:1,wash:1,stickers:1},
- on:{gps:1,money:1,bikes:1,night:1,interiors:1,cockpit:0},files:["rw_story.js"],leave:1,resume:0};
+ on:{gps:1,money:1,bikes:1,night:1,interiors:1,town:1,cockpit:0},files:["rw_story.js"],leave:1,resume:0};
 G.RW_VER=V;if(typeof module!=="undefined")module.exports=V;
 })(typeof window!=="undefined"?window:globalThis);
