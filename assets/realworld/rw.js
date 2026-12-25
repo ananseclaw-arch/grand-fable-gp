@@ -402,7 +402,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   S.mt=mats(lo);S.shared=Object.assign(gpCarShared(T),{realRace:gpReal(),night:false});
   buildCity(S);buildFurniture(S);buildSignals(S);buildRingPosts(S);if(window.RWL)RWL.build(S);
   // traffic, pedestrians, walker
-  S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
+  S.TR=RWS.trafficInit(S.W,{seed:(Date.now()&0xffff)|1,n:lo?16:36});S.PD=window.RWF?RWF.init(S.W,{seed:(Date.now()&0xfff)|3,n:lo?9:22}):RWS.pedInit(S.W,{seed:(Date.now()&0xfff)|3,n:lo?6:14});
   buildPeds(S);buildWalker(S);
   if(X){S.TD=buildTrafficDraw(S);if(S.Q)RWQV.build(S);}else gpMeshopt().then(()=>gpLoadTraffic()).then(src=>{if(!S||!RW.live)return;S.TD=buildTrafficDraw(S,src);}).catch(()=>{});
   // the car
@@ -422,6 +422,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   on(document,"visibilitychange",()=>{if(!S)return;if(document.hidden){GPA.stopEngine();S.keys.clear();if(S.release)S.release();}else if(S.mode==="drive"){GPA.startEngine();}S.last=null;});
   RWUI.bind(S);
   if(typeof P!=="undefined"&&P&&typeof P.gpMute==="boolean")GPA.muted=P.gpMute;GPA.setMute(GPA.muted);GPA.startEngine();
+  if(X&&window.RWP&&S.PD.folk)setTimeout(()=>RWP.load(),400);
   RW.live=true;S.t0=performance.now();S.raf=requestAnimationFrame(frame);
   hookApi();return true;};
 RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=false;
@@ -431,6 +432,7 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   try{RWUI.unbind&&RWUI.unbind(s);}catch(e){}
   try{if(s.Q)RWQV.stop(s);}catch(e){}
   try{if(window.RWL)RWL.stop(s);}catch(e){}
+  try{if(window.RWP)RWP.stop(s);}catch(e){}
   try{Object.values(s.dist).forEach(d=>{if(d.group){disposeObj(d.group);}});disposeObj(s.scene);}catch(e){}
   try{fxDispose(s);}catch(e){}
   try{if(s.env)s.env.dispose();if(s.impRT)s.impRT.dispose();}catch(e){}
@@ -468,6 +470,7 @@ function tick(S,dt,now){const dt0=dt;if(S.Q)dt=RWQV.slow(S,dt);S.t+=dt;const W=S
   if(S.sun.castShadow){const sx=Math.round(fx/4)*4,sz=Math.round(fz/4)*4;S.sun.position.set(sx+S.sunDir.x*300,S.sunDir.y*300,sz+S.sunDir.z*300);S.sun.target.position.set(sx,0,sz);S.sun.target.updateMatrixWorld();}
   if(S.life&&window.RWL)RWL.frame(S,dt);if(S.Q)RWQV.frame(S,dt);
   if(S.X){S.RT.value=S.t;}else if(S.water&&S.mt.water)S.mt.water.color.setRGB(0.058+0.01*Math.sin(S.t*0.7),0.16,0.27);
+  if(window.RWP)RWP.frame(S,dt);
   camUpdate(S,dt||0.016);S.sky.position.copy(S.cam.position);
   fxGlow(S);S.renderer.render(S.scene,S.cam);const inf=S.renderer.info.render;S.calls=inf.calls;S.tris=inf.triangles;fxBlur(S,dt);
   // fps + auto step-down (like gpFrame): < 45 fps for 4 s -> glow + edge blur off, then pixel ratio down, then shadows off, then smaller pools
@@ -478,7 +481,7 @@ function stepDown(S){if(S.Q)RWQV.lowQ(S);if(S.fx.glow||S.fx.blur){S.fx.glow=S.fx
   if(S.X&&S.X.stepDown(S)){S.stepped=(S.stepped||[]).concat("city detail low");return;}
   if(S.pr>1){S.pr=Math.max(1,S.pr-0.25);S.renderer.setPixelRatio(S.pr);S.renderer.setSize(innerWidth,innerHeight,false);S.stepped=(S.stepped||[]).concat("pr "+S.pr);return;}
   if(S.renderer.shadowMap.enabled){S.renderer.shadowMap.enabled=false;S.sun.castShadow=false;S.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});S.stepped=(S.stepped||[]).concat("shadows off");return;}
-  if(S.TR.n>16){S.TR.n=16;S.PD.n=6;S.stepped=(S.stepped||[]).concat("pools low");}}
+  if(S.TR.n>16){S.TR.n=16;S.PD.n=8;S.stepped=(S.stepped||[]).concat("pools low");}}
 function simStep(S,dt){const W=S.W;
   if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1,rev:0,hold:1,real:S.ctl.real?1:0}:readInput(S);if(S.Q){S.Q.real=S.ctl.real;RWQV.input(S,inp);if(inp.hold&&S.qv&&(S.qv.hold||S.Q.state==="active"&&S.Q.count>0)){inp.brake=1;inp.rev=0;}}
     S.lastInp=inp;navStep(S);
@@ -490,7 +493,7 @@ function simStep(S,dt){const W=S.W;
   if(S.blend>0)S.blend-=dt;
   const px=S.mode==="walk"?S.walk.x:S.car.x,pz=S.mode==="walk"?S.walk.z:S.car.z;
   RWS.trafficStep(S.TR,W,dt,{player:S.mode==="drive"?S.car:{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:0},walker:S.mode==="walk"?S.walk:null});
-  RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;if(S.life&&window.RWL)RWL.step(S,dt);if(S.Q)RWQV.step(S,dt);
+  if(S.PD.folk)RWF.step(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,parked:S.mode==="walk"?S.car:null,cx:px,cz:pz,cars:S.TR.cars,walker:S.mode==="walk"?S.walk:null,view:{x:S.cam.position.x,z:S.cam.position.z,yaw:S.cy||0}});else RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;if(S.life&&window.RWL)RWL.step(S,dt);if(S.Q)RWQV.step(S,dt);
   // district name chip
   const D=RWS.districtAt(S.M,px,pz);if(D.id!==S.district){S.district=D.id;RWUI.districtChip(S,D.name);}}
 
@@ -526,7 +529,7 @@ RW.setWeather=function(w){if(S&&S.life)S.life.wx=w;};
 /* ---------- test hook (harness only reads/drives through this) ---------- */
 function hookApi(){window.__rw={get live(){return RW.live;},get fps(){return S?S.fps:0;},get calls(){return S?S.calls:0;},get tris(){return S?S.tris:0;},get mode(){return S?S.mode:null;},get car(){return S?S.car.id:null;},
   get mph(){return S?Math.abs(S.car.v)*2.237:0;},get pos(){return S?(S.mode==="walk"?[S.walk.x,S.walk.z,S.walk.yaw]:[S.car.x,S.car.z,S.car.yaw]):null;},get carPos(){return S?[S.car.x,S.car.z,S.car.yaw]:null;},get district(){return S?S.district:null;},
-  get traffic(){return S?S.TR.cars.length:0;},get peds(){return S?S.PD.list.length:0;},get cells(){return S?{pending:S.pending||0,built:S.cellsBuilt||0,states:Object.fromEntries(Object.entries(S.dist).map(([k,v])=>[k,v.state]))}:null;},
+  get traffic(){return S?S.TR.cars.length:0;},get peds(){return S?S.PD.list.length:0;},get folk(){return window.RWP?RWP.info(S):null;},get cells(){return S?{pending:S.pending||0,built:S.cellsBuilt||0,states:Object.fromEntries(Object.entries(S.dist).map(([k,v])=>[k,v.state]))}:null;},
   get errors(){return S?S.errors.slice():[];},get pedHits(){return S?S.PD.hits:0;},get pedPushes(){return S?S.PD.pushes:0;},get walkerHits(){return S?S.TR.walkerHits:0;},get stepped(){return S?(S.stepped||[]):[];},get pr(){return S?S.pr:0;},
   get model(){if(!S||!S.cm)return null;const b=new THREE.Box3().setFromObject(S.cm.body||S.cm.g);const v=new THREE.Vector3();b.getSize(v);return{id:S.cm.id,len:+v.z.toFixed(2),w:+v.x.toFixed(2),h:+v.y.toFixed(2)};},
   get signalAhead(){return S&&S.sigAhead||null;},get ringPosts(){return S?S.ringPosts:0;},get surface(){return S?RWS.surfaceAt(S.W,S.car.x,S.car.z):null;},get signals(){if(!S||!S.sig)return null;return{heads:S.sig.heads.length,lamps:S.sig.slots.length,low:S.lo,nodes:S.W.signals.map(N=>Object.assign({i:N.i,x:N.x,z:N.z},RWS.sigPhase(S.W,N)))};},

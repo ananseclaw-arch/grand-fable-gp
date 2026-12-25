@@ -584,9 +584,10 @@ function pedStep(PD,W,dt,ctx){ctx=ctx||{};const car=ctx.car,cx=ctx.cx,cz=ctx.cz;
 
 /* ---------- the walker (Prince on foot) ---------- */
 function newWalker(x,z,yaw){return{x,z,yaw,v:0,y:0,run:false,ph:0};}
-function walkerStep(W,wk,inp,dt,ctx){ctx=ctx||{};const mx=inp.mx||0,mz=inp.mz||0,m=Math.min(1,Math.hypot(mx,mz)),sp=(inp.run?5.0:1.8)*m;
-  const tv=sp;wk.v+=(tv-wk.v)*Math.min(1,dt*8);if(m>0.05){const ty=Math.atan2(mx,mz);wk.yaw+=angWrap(ty-wk.yaw)*Math.min(1,dt*10);}
-  let nx=wk.x+(m>0.05?Math.sin(wk.yaw):0)*wk.v*dt,nz=wk.z+(m>0.05?Math.cos(wk.yaw):0)*wk.v*dt;
+function walkerStep(W,wk,inp,dt,ctx){ctx=ctx||{};const mx=inp.mx||0,mz=inp.mz||0,m=Math.min(1,Math.hypot(mx,mz)),sp=(inp.run?4.6:1.6)*m;   // a brisk walk and a real run (job 1224-1834)
+  let tv=sp;if(m>0.05){const e=angWrap(Math.atan2(mx,mz)-wk.yaw),lim=wk.v>2.5?5.2:6.5,r=Math.max(-lim,Math.min(lim,e*8));wk.w=(wk.w||0)+(r-(wk.w||0))*Math.min(1,dt*14);wk.yaw=angWrap(wk.yaw+wk.w*dt);if(Math.abs(e)>1.2)tv*=0.35;}else wk.w=0;   // about-turns: slow, turn, go
+  wk.v+=Math.max(-7*dt,Math.min(5*dt,(tv-wk.v)*Math.min(1,dt*9)));if(tv<=0&&wk.v<0.05)wk.v=0;
+  let nx=wk.x+Math.sin(wk.yaw)*wk.v*dt,nz=wk.z+Math.cos(wk.yaw)*wk.v*dt;
   const o=pushOut(W,nx,nz,0.32);nx+=o.px;nz+=o.pz;const wp=wallPush(W,nx,nz,0.32);nx+=wp.px;nz+=wp.pz;
   if(surfaceAt(W,nx,nz)==="water"){nx=wk.x;nz=wk.z;wk.v=0;}
   // cars are solid for the walker (parked car + traffic)

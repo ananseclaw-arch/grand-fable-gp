@@ -23,6 +23,7 @@ function transcode(M,buf,name){const T=THREE,k=new M.KTX2File(new Uint8Array(buf
   const[tf,f,kind]=gpuFmt(),w=k.getWidth(),h=k.getHeight(),mips=[];for(let l=0,n=k.getLevels();l<n;l++){const d=new Uint8Array(k.getImageTranscodedSizeInBytes(l,0,0,tf)),i=k.getImageLevelInfo(l,0,0);k.transcodeImage(d,l,0,0,tf,0,-1,-1);mips.push({data:d,width:i.origWidth,height:i.origHeight});}k.close();k.delete();
   let t;if(kind==="rgba"){t=new T.DataTexture(mips[0].data,w,h,T.RGBAFormat);t.mipmaps=mips;}else t=new T.CompressedTexture(mips,w,h,f,T.UnsignedByteType);
   t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;t.generateMipmaps=false;t.needsUpdate=true;t.name=name;return t;}
+R._x={get,basis,transcode};   // the people (rw_people.js) come through the same door
 R.load=function(prog){if(R.A)return Promise.resolve(R.A);if(R._p)return R._p;let done=0;const tick=f=>{done+=FILES[f];R.progress=done/TOTAL;if(prog)prog(R.progress);};const A={tex:{}};
   const tx=(i,o)=>{const t=new THREE.Texture(i);t.flipY=false;Object.assign(t,o||{});t.needsUpdate=true;return t;};
   const jobs=[get("kit.bin","arrayBuffer").then(b=>{A.bin=b;tick("kit.bin");}),get("kit.json","json").then(b=>{A.ix=b;tick("kit.json");}),get("lots.json","json").then(b=>{A.lots=b;tick("lots.json");}),get("env.rgbe","arrayBuffer").then(b=>{A.env=b;tick("env.rgbe");}),
