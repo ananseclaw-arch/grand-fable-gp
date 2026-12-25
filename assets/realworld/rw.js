@@ -392,7 +392,7 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   S={T,lo,t:0,frame:0,mode:"drive",camMode:"chase",errors:[],dist:{},inp:{steer:0,gas:0,brake:0},hook:null,keys:new Set(),pedHits:0,walkerHits:0,fpsN:0,fpsT:0,fps:0,step:0,hist:[],blend:0,shake:0,rm:matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,
     listeners:[],ctl:readCtl()};RW.S=S;
   const AQ=window.RWQV&&RWQV.want();S.M=RW_MAP;const MO=window.RWMO||null,lots=MO&&MO.pre();S.W=RWS.world(RW_MAP,AQ||lots?{wash:AQ?1:0,lots}:undefined);if(window.RWL)RWL.init(S);if(AQ)RWQV.init(S);if(MO)MO.init(S);
-  RWUI.css();app.innerHTML=RWUI.html(S);document.body.classList.add("learningworld");
+  RWUI.css();app.innerHTML=RWUI.html(S);{const q=document.getElementById("rw");q.addEventListener("scroll",()=>{q.scrollTop=q.scrollLeft=0;});}/* the game layer never scrolls */document.body.classList.add("learningworld");
   S.cv=document.getElementById("rwC");
   const r=new T.WebGLRenderer({canvas:S.cv,antialias:!lo,powerPreference:"high-performance"});S.renderer=r;S.pr=Math.min(window.devicePixelRatio||1,lo?1.25:2);r.setPixelRatio(S.pr);r.setSize(innerWidth,innerHeight,false);
   if(window.RWR&&RWR.A&&RWR.want()&&!lo&&S.pr>1.75){S.pr=1.75;r.setPixelRatio(1.75);r.setSize(innerWidth,innerHeight,false);}

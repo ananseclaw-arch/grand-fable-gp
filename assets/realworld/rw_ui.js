@@ -30,7 +30,7 @@ const RWUI={TEXT:RW_TEXT,IC};window.RWUI=RWUI;window.RW_TEXT=RW_TEXT;
 const $$=id=>document.getElementById(id),ES=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 
 RWUI.css=function(){if($$("rwCss"))return;const s=document.createElement("style");s.id="rwCss";s.textContent=`
-#rw{position:fixed;inset:0;z-index:60;background:#9fb6cf;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;--g:rgba(20,23,31,.72);--ln:rgba(255,255,255,.16);--ac:#ff8c00;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+#rw{position:fixed;inset:0;z-index:60;background:#9fb6cf;overflow:hidden;overflow:clip;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;--g:rgba(20,23,31,.72);--ln:rgba(255,255,255,.16);--ac:#ff8c00;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 #rwC{position:absolute;inset:0;width:100%;height:100%;display:block}
 #rw button{font-family:inherit;color:#fff;-webkit-tap-highlight-color:transparent;cursor:pointer}
 .rw-top{position:absolute;top:calc(12px + var(--st));left:calc(12px + var(--sl));right:calc(12px + var(--sr));display:flex;align-items:flex-start;gap:8px;pointer-events:none}
