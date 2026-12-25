@@ -66,6 +66,12 @@ const text={
  stickers:"Stickers",paint:"Paint",plate:"Number plate",own:"First colour",ownPlate:"First plate",need:{ch:"Finish chapter #",st:"Find # golden stars",gd:"Earn # driver stars"},washTip:"The car wash is free. Look for the W on the map.",
  noPaint:"Pick a paint you have won.",metres:"m",of:" of ",close:"Close"};
 const wash=["Car wash","Drive in and let go. The bubbles do the rest. It is free."];
-const PK={v:1,TASKS,CHAPTERS,LAND,OPENS,STARS,STAR_AIR,REWARDS,MILES,text,wash,faces:1};
+/* coins (job 1224-2139): earned by helping, never bought, never random, never lost. Prices stay the same for ever and nothing asks the player to come back. */
+const money={unit:"coins",one:"coin",sign:"",start:20,star:5,pay:{taxi:15,delivery:15,rescue:20,puppy:20,parking:10,trial:15,other:10},
+ free:["falcon","kente","cruiser"],ride:{sport:60,shogun:60,formula:90,tide:110,ember:130},home:{plants:10,art:15,scope:20,gym:25,arcade:35,tank:40,tub:50,piano:60},
+ paints:[{id:"sky",name:"Sky blue",val:"#5aa9d6",cost:15},{id:"mango",name:"Mango",val:"#f09a1a",cost:15},{id:"mint",name:"Mint",val:"#8fcfae",cost:15},{id:"berry",name:"Berry",val:"#a3264f",cost:20},{id:"cocoa",name:"Cocoa",val:"#5b3a26",cost:20},{id:"silver",name:"Silver",val:"#b9bec4",cost:25}]};
+const more={words:{homeLine:"Your house. Drive through the gate on 6 East Avenue."},bedS:"Your house and your things are saved.",items:{gym:"Running machine",tub:"Bubble pool"},fell:"Steady. The bike stopped you.",slept:"Good morning. All saved."};
+const rider={helmet:{cruiser:"#f2c21b",sport:"#e8501c"},suit:{cruiser:"#27506e",sport:"#23262e"},pants:{cruiser:"#3a4a63",sport:"#23262e"}};
+const PK={v:1,TASKS,CHAPTERS,LAND,OPENS,STARS,STAR_AIR,REWARDS,MILES,text,wash,money,more,rider,faces:1};
 G.RW_PACK=PK;if(typeof module!=="undefined")module.exports=PK;
 })(typeof window!=="undefined"?window:globalThis);

@@ -22,7 +22,7 @@ const RW_CARS={
   formula:{id:"formula",name:"Volta Formula",kind:"Open-wheel racer",top:269,a0:7.5,len:5.36,w:2.04,wb:3.4,grip:1.0,roll:0.45,cam:{h:2.35,d:7.3,look:0.85}},
 };
 const RW_CAR_ORDER=["falcon","ember","tide","formula","kente","shogun"];   // the racing game's own six (job 1223-0821); the SUV stays above for old saves + physics tests only
-function rwCarId(id){return RW_CAR_ORDER.indexOf(id)>=0?id:"falcon";}   // saved SUV (or anything unknown) -> Rosso Falcon
+function rwCarId(id){return RW_CAR_ORDER.indexOf(id)>=0||(RWS.BIKES||[]).indexOf(id)>=0?id:"falcon";}   // saved SUV (or anything unknown) -> Rosso Falcon
 
 /* ---------- polylines ---------- */
 function makePath(pts){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return{pts,cum,len:cum[cum.length-1]};}
@@ -133,7 +133,9 @@ function heightAt(W,x,z){if(W.ramps){const h=rampAt(W,x,z);if(h)return h;}const 
 function nearestEdge(W,x,z){const a=W.eh.query(x-2,z-2,x+2,z+2,[],++QS);let best=null,bd=1e9,road=null,rd=1e9;for(const E of a){const P=E.pts;for(let k=0;k<P.length-1;k++){const r=dSeg(x,z,P[k][0],P[k][1],P[k+1][0],P[k+1][1]);if(r.d<bd){bd=r.d;best=E;}if(r.d<=E.hw&&r.d-E.hw<rd){rd=r.d-E.hw;road=E;}}}
   if(road&&best!==road){let d=1e9;const P=road.pts;for(let k=0;k<P.length-1;k++)d=Math.min(d,dSeg(x,z,P[k][0],P[k][1],P[k+1][0],P[k+1][1]).d);return{E:road,d};}return{E:best,d:bd};}
 function onRingDeck(W,x,z){const n=nearestEdge(W,x,z);return n.E&&n.E.cls==="hwy"&&n.d<=n.E.hw+0.4;}
-function surfaceAt(W,x,z){const B=W.kb;if(Math.abs(x)<=B.hw&&z>B.z0&&z<B.z1)return"deck";
+/* a two-wheeler turns on a sixpence at walking pace and settles into a car-like line as it gets going */
+function wbAt(spec,m){return spec.bike?spec.wb+(spec.wbHi-spec.wb)*clamp((m-8)/34,0,1):spec.wb;}
+function surfaceAt(W,x,z){if(W.yard){const y=W.yard(x,z);if(y)return y;}const B=W.kb;if(Math.abs(x)<=B.hw&&z>B.z0&&z<B.z1)return"deck";
   const n=nearestEdge(W,x,z);
   if(inWaterXZ(W,x,z)){if(n.E&&n.E.cls==="hwy"&&n.d<=n.E.hw+0.4)return"deck";return"water";}
   if(n.E){if(n.d<=n.E.hw)return"road";if(n.d<=n.E.hw+n.E.sw)return"walk";}
@@ -273,7 +275,7 @@ function aidStep(W,car,spec,inp,TR,dt){const v=car.v;let lim=99,who=null;if(!TR|
   for(const c of TR.cars){const dx=c.x-car.x,dz=c.z-car.z,al=dx*fx+dz*fz;if(al<-1||al>R+c.len||Math.abs(dx*fz-dz*fx)>R*0.6+9)continue;near.push(c);}
   if(near.length){
     // the line ahead: a quarter second as the car turns now, then as the wheel asks
-    const u=Math.max(3,v),mu=u*MPH,lock=0.6*steerLock(mu),full=Math.min(u*Math.tan(lock)/spec.wb,gripG(mu)*GRAV/u*(0.92-0.22*clamp((mu-25)/75,0,1)),1.2),k1=-0+Math.sign(st)*feelCurve(Math.abs(st),mu,inp.feel==null?2:inp.feel)*full/u,k0=v>2?car.yawRate/v:k1,step=Math.max(1,v/14),pts=[];
+    const u=Math.max(3,v),mu=u*MPH,lock=0.6*steerLock(mu),full=Math.min(u*Math.tan(lock)/wbAt(spec,mu),gripG(mu)*GRAV/u*(0.92-0.22*clamp((mu-25)/75,0,1)),1.2),k1=-0+Math.sign(st)*feelCurve(Math.abs(st),mu,inp.feel==null?2:inp.feel)*full/u,k0=v>2?car.yawRate/v:k1,step=Math.max(1,v/14),pts=[];
     const Gd=car.guide&&car.guide.on?car.guide:null;if(Gd)pts.push(...guidePts(Gd,R,step));let x=car.x,z=car.z,y=car.yaw;if(!Gd)for(let s=0;s<=R;s+=step){pts.push([x,z,s]);const k=s<v*0.25?k0:k1;if(Math.abs(y-car.yaw)<1.7)y+=k*step;x+=Math.sin(y)*step;z+=Math.cos(y)*step;}
     if((car.laneT=(car.laneT||0)-dt)<=0){car.laneT=0.1;const q=nearestLanePoint(W,car.x,car.z);car.lane=q&&q.d<1.5&&Math.cos(q.yaw-car.yaw)>0.94?q:null;}
     const L=Gd?Gd.J[0]&&Gd.s<Gd.J[0].line&&Gd.s+Gd.s0>0?(q=>({L:Gd.L,s:Gd.s+Gd.s0,x:car.x,z:car.z,yaw:q}))(Math.atan2(pathAt(Gd.P,Gd.s).dx,pathAt(Gd.P,Gd.s).dz)):null:car.lane&&Math.abs(st)<0.3?car.lane:null,hw=spec.w/2,nose=spec.len/2-hw,face=!Gd&&Math.abs(k1)>0.025?v*0.55+3:v*1.1+6;   // in a corner the line sweeps over cars that wait in the new street: only a really near one counts
@@ -317,9 +319,9 @@ function carSub(W,car,spec,inp,dt){W.t+=0;const m=Math.abs(car.v)*MPH,surf=surfa
     car.v+=a*dt;if(car.v<0)car.v=0;if(car.v>top)car.v=dry||hv?Math.max(top,car.v-7*dt):top;
     if(brk>0.05&&car.v<0.3&&gas<0.05){car.revT+=dt;car.brakeOn=true;if(car.revT>=0.3){car.rev=true;car.revT=0;}}else car.revT=0;}
   // steering: lock falls with speed; lateral accel capped by grip (understeer push, never a spin)
-  const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/spec.wb,amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
+  const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/wbAt(spec,m),amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
   let yr=clamp(want,-cap,cap);
-  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/spec.wb,cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*(FL!=null?feelCurve(Math.abs(car.steer),m,FL):Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1)))*full;if(inp.help)yr+=helpYaw(car,st);
+  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/wbAt(spec,m),cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*(FL!=null?feelCurve(Math.abs(car.steer),m,FL):Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1)))*full;if(inp.help)yr+=helpYaw(car,st);
     const G=car.guide;if(G&&G.k>0&&car.v>0){const w=clamp(G.yr,-full,full);yr+=G.lvl===2?(w-yr)*G.k:clamp(w-yr,-0.3,0.3)*G.k;}}   // half a turn of the wheel = a gentle bend, not all the grip at once
 car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);
   car.yaw=angWrap(car.yaw+car.yawRate*dt);
@@ -615,6 +617,7 @@ function lifeWorld(W,opt){W.softs=[];W.fh=new Hash(16);W.knocked=[];W.knockV=0;W
     else if(kind==="wash"){/* drive in between two low walls; open at both ends */for(const a of[-3.1,3.1]){const p=P(a,7);W.addBox(p[0],p[1],0.3,3.2,yin,"lm");}Y.zone={x:P(0,7)[0],z:P(0,7)[1],a:2.4,d:3.4};}
     else{for(const a of[-2.6,2.6]){const p=P(a,6.5);W.addBox(p[0],p[1],0.7,0.45,yin,"lm");}for(const a of[-6,6]){const p=P(a,6.5);W.addCirc(p[0],p[1],0.24,"pole");}Y.zone={x:c[0],z:c[1],a:7,d:5.4};}
     W.svc.push(Y);}
+  if(opt&&opt.lots)for(const f of RWS.LOTS||[])f(W);   // private plots (rw_more_sim.js): the house and the showroom
   const near=(x,z,r)=>blockedAt(W,x,z,r)||W.reserve.some(f=>f(x,z,1));
   // speed limit signs: right-hand kerb, a little after each junction
   for(const E of W.edges)for(const dir of[1,-1]){const n=dir>0?E.a:E.b,sb=W.sb[n+":"+E.i]||0,L=E.path.len;if(L<sb+60)continue;if(E.cls==="hwy"?L<150:(E.i*2+(dir>0?0:1))%(E.cls==="art"?2:3))continue;   // not at every corner
@@ -632,10 +635,16 @@ function lifeWorld(W,opt){W.softs=[];W.fh=new Hash(16);W.knocked=[];W.knockV=0;W
 function inZone(Y,x,z){const dx=x-Y.zone.x,dz=z-Y.zone.z,s=Math.sin(Y.yaw),c=Math.cos(Y.yaw);return Math.abs(dx*c-dz*s)<=Y.zone.a&&Math.abs(dx*s+dz*c)<=Y.zone.d;}
 function svcAt(W,x,z){for(const Y of W.svc||[])if(inZone(Y,x,z))return Y;return null;}
 /* ---------- what the driver is told; the weather. Pure state, the HUD and the picture read it ---------- */
-function lifeInit(W,opt){opt=opt||{};W.wet=0;W.ev=[];return{t:0,rain:0,dusk:0,wx:opt.wx||"auto",limit:0,over:0,tSpeed:-99,hwyNote:0,sig:null,tRed:-99,tStop:-99,stopNode:-1,svc:null,svcT:0,bay:null,near:null,parked:null,tHole:-9,lowNote:0,emptyNote:0,k:0,reds:0,parks:0};}
+/* the clock: 24 hours in about 18 minutes; the dark hours pass twice as fast. sky(h) = how much evening light and how much night there is */
+const ramp=(h,a,b)=>clamp((h-a)/(b-a),0,1);
+function skyAt(h){return{dusk:h<12?1-ramp(h,5.3,6.8):ramp(h,17.8,19.4),night:h<12?1-ramp(h,4.2,5.5):ramp(h,19.4,20.9)};}
+const HOLD={day:11,dusk:19.4,night:0};
+function clockStep(L,dt){if(L.hold!=="auto"&&HOLD[L.hold]!=null){L.tod=HOLD[L.hold];return;}L.tod=(L.tod+dt/60*(L.tod>=6.8&&L.tod<19.4?1.1:2.2))%24;}
+function lifeInit(W,opt){opt=opt||{};W.wet=0;W.ev=[];return{t:0,rain:0,dusk:0,night:0,clock:!!opt.clock,tod:opt.tod==null?10:opt.tod,hold:opt.hold||"auto",wx:opt.wx||"auto",limit:0,over:0,tSpeed:-99,hwyNote:0,sig:null,tRed:-99,tStop:-99,stopNode:-1,svc:null,svcT:0,bay:null,near:null,parked:null,tHole:-9,lowNote:0,emptyNote:0,k:0,reds:0,parks:0};}
 /* the clock of a visit: sunny, a shower, sunny, evening, back to day */
 function wxAuto(t){t=t%720;const up=(a,b)=>clamp((t-a)/(b-a),0,1),bell=(a,b,c,d)=>Math.min(up(a,b),1-up(c,d));return{rain:bell(170,190,300,325),dusk:bell(410,450,610,650)};}
 function lifeStep(W,L,car,dt,on){L.t+=dt;const spec=RW_CARS[car.id]||RW_CARS.suv,m=Math.abs(car.v)*MPH,want=L.wx==="auto"?wxAuto(L.t):{rain:L.wx==="rain"?1:0,dusk:L.wx==="dusk"?1:0},e=Math.min(1,dt/3.5);
+  if(L.clock){clockStep(L,dt);const k=skyAt(L.tod);if(L.wx!=="dusk"){want.dusk=k.dusk;want.night=k.night;}}L.night+=((want.night||0)-L.night)*e;if(L.night<0.004)L.night=0;
   L.rain+=(want.rain-L.rain)*e;L.dusk+=(want.dusk-L.dusk)*e;if(L.rain<0.004)L.rain=0;if(L.dusk<0.004)L.dusk=0;W.wet=clamp(W.wet+(L.rain>0.3?dt/6:-dt/25),0,1);
   knockStep(W,dt,car.x,car.z);if(!on)return;
   // potholes
@@ -675,6 +684,6 @@ function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,rwCarId,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,steerLock,feelCurve,feelInv,gripG,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
-  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,OVER,limTol,CRUISE,GD,exitsOf,plainExit,destField,routeExit,destLine,pickLane,TOWN,AID,svcAt,lifeInit,lifeStep,emit,rmStatic,inZone,AIR};
+  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,OVER,limTol,CRUISE,GD,exitsOf,plainExit,destField,routeExit,destLine,pickLane,TOWN,AID,svcAt,lifeInit,lifeStep,emit,rmStatic,inZone,AIR,wbAt,skyAt,clockStep,HOLD,BIKES:[],LOTS:[]};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);

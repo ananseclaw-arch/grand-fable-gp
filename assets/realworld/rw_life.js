@@ -186,18 +186,18 @@ function rainMesh(S){const T=THREE,n=S.lo?420:1100,p=new Float32Array(n*6),e=new
     fragmentShader:"uniform float uA;varying float vA;void main(){gl_FragColor=vec4(vec3(0.80,0.84,0.88),(vA*0.75)*uA);}"});m.userData.lin=1;m.userData.rwp=1;const l=new T.LineSegments(g,m);l.frustumCulled=false;l.renderOrder=10;l.visible=false;S.scene.add(l);S.rainM=l;}
 const mix3=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 function weather(S){const W=S.life,r=S.rainM,U=S.RU;r.visible=W.rain>0.02&&!S.lost;if(r.visible){const u=r.material.uniforms;u.uT.value=S.t;u.uC.value.copy(S.cam.position);const c=S.car,v=S.mode==="drive"?c.v:0;u.uV.value.set(Math.sin(c.yaw)*v,0,Math.cos(c.yaw)*v);u.uA.value=W.rain*(S.det===0?0.8:1);}
-  const key=(W.rain*60|0)+","+(W.dusk*60|0)+","+(S.W.wet*40|0);
-  if(S.X){if(S.wxK!==key){S.wxK=key;const R=W.rain,D=W.dusk;U.uRain.value=R;U.uDusk.value=D;U.uWet.value=S.W.wet;U.uEnvK.value=(1-0.80*D)*(1-0.34*R);const k=(1-0.97*D)*(1-0.93*R);U.uSunK.value=k;if(S.sunI0==null){S.sunI0=S.sun.intensity;S.sunC0=S.sun.color.clone();}S.sun.intensity=S.sunI0*k;S.sun.color.copy(S.sunC0);S.sun.color.g*=1-0.30*D;S.sun.color.b*=1-0.55*D;
-      const dk=[0.93,0.56,0.40],hz=c=>{let q=c.map((v,i)=>v*(1+(dk[i]-1)*D));return S.hz(mix3(q,[0.50*0.98,0.535*0.98,0.565*0.98].map((v,i)=>v*(1+(dk[i]-1)*D)),R*0.88));};U.uHzA.value.copy(hz([0.60,0.665,0.70]));U.uHzS.value.copy(hz([0.77,0.775,0.75]));U.uHzK.value=S.X.LOOK.hazeK*(1+1.1*R);
+  const N=W.night||0,key=(W.rain*60|0)+","+(W.dusk*60|0)+","+(S.W.wet*40|0)+","+(N*60|0);
+  if(S.X){if(S.wxK!==key){S.wxK=key;const R=W.rain,D=W.dusk;U.uRain.value=R;U.uDusk.value=D;U.uWet.value=S.W.wet;U.uNight.value=N;U.uEnvK.value=(1-0.80*D)*(1-0.34*R)*(1-0.18*N);const k=(1-0.97*D)*(1-0.93*R)*(1-N);U.uSunK.value=k;if(S.sunI0==null){S.sunI0=S.sun.intensity;S.sunC0=S.sun.color.clone();}S.sun.intensity=S.sunI0*k;S.sun.color.copy(S.sunC0);S.sun.color.g*=1-0.30*D;S.sun.color.b*=1-0.55*D;
+      const dk=[0.93,0.56,0.40],hz=c=>{let q=c.map((v,i)=>v*(1+(dk[i]-1)*D));q=mix3(q,[0.055,0.070,0.115],N);return S.hz(mix3(q,[0.50*0.98,0.535*0.98,0.565*0.98].map((v,i)=>v*(1+(dk[i]-1)*D)*(1-0.86*N)),R*0.88));};U.uHzA.value.copy(hz([0.60,0.665,0.70]));U.uHzS.value.copy(hz([0.77,0.775,0.75]));U.uHzK.value=S.X.LOOK.hazeK*(1+1.1*R);
       if(S.renderer.shadowMap.enabled)S.renderer.shadowMap.autoUpdate=k>0.12;S.fxSun=k;}
     // headlights: on by themselves in the evening and in rain
     const c=S.car,sp=RWS.RW_CARS[c.id],hk=S.mode==="drive"?Math.max(sm(0.15,0.7,W.dusk),W.rain*0.25):0,off=S.cm&&S.cm.lampOff;U.uHK.value=hk*4.2*(off&&(off.f||off.g)?(off.f&&off.g?0.5:0.7):1);U.uHL.value.set(c.x+Math.sin(c.yaw)*sp.len*0.45,c.y+0.7,c.z+Math.cos(c.yaw)*sp.len*0.45);U.uHD.value.set(Math.sin(c.yaw),Math.cos(c.yaw));
     if(S.cm&&S.cm.hlS)S.cm.hlS.forEach(s=>{s.material.opacity=0.18+0.75*hk;});}
-  else if(S.wxK!==key){S.wxK=key;if(S.sunI0==null)S.sunI0=S.sun.intensity;S.sun.intensity=S.sunI0*(1-0.75*W.rain)*(1-0.6*W.dusk);}
+  else if(S.wxK!==key){S.wxK=key;if(S.sunI0==null)S.sunI0=S.sun.intensity;S.sun.intensity=S.sunI0*(1-0.75*W.rain)*(1-0.6*W.dusk)*(1-0.8*N);if(S.hemi){if(S.hemI0==null)S.hemI0=S.hemi.intensity;S.hemi.intensity=S.hemI0*(1-0.72*N);}if(S.sky.material.uniforms.uK)S.sky.material.uniforms.uK.value=1-0.9*N;if(S.scene.fog){if(!S.fog0)S.fog0=S.scene.fog.color.clone();S.scene.fog.color.copy(S.fog0).multiplyScalar(1-0.9*N);}}
   rainSound(S);}
 
 /* ================= 6. hooks called by rw.js ================= */
-L.init=function(S){S.life=RWS.lifeInit(S.W);S.dmgBy={};uniforms(S);S.mask=0;};
+L.init=function(S){S.life=RWS.lifeInit(S.W,window.RWMO?RWMO.life():undefined);S.dmgBy={};uniforms(S);S.mask=0;};
 L.build=function(S){street(S);particles(S);rainMesh(S);};
 L.shadows=function(S){S.renderer.shadowMap.needsUpdate=true;};
 function crashFx(S,e){const lv=e.lv||0,tree=e.tag==="tree",n=lv>=3?16:lv===2?9:4;for(let i=0;i<n;i++)puff(S,{x:e.x+R1()*0.4,y:0.4+Math.random()*0.7,z:e.z+R1()*0.4,vx:e.nx*2+R1()*2.2,vy:0.6+Math.random()*1.4,vz:e.nz*2+R1()*2.2,s:0.35,gs:1.4,c:tree?DUST:GREY,a:0.34,T:0.7+Math.random()*0.7,dr:2.2});
@@ -205,13 +205,13 @@ function crashFx(S,e){const lv=e.lv||0,tree=e.tag==="tree",n=lv>=3?16:lv===2?9:4
 L.step=function(S,dt){const c=S.car,W=S.W;RWS.lifeStep(W,S.life,c,dt,S.mode==="drive");};
 /* once a frame, after the car is placed */
 L.frame=function(S,dt){const W=S.W,c=S.car,m=S.cm,ev=W.ev;if(ev&&ev.length){W.ev=[];for(const e of ev){try{L.event(S,e);}catch(x){if(S.errors.length<20)S.errors.push("life "+x);}}}
-  if(m){if(m._dv!==c.dmg.ver)bend(S);m.body.updateMatrixWorld(true);S.DU.uDI.value.copy(m.body.matrixWorld).invert();if(m.glb&&m.dead)m.glb.glows.forEach(s=>{if(s.visible&&m.dead(s))s.visible=false;});if(m.steers[0])m.steers.forEach(h=>{h.rotation.z=h.position.x*(m.lean||0)>0?-(m.lean||0):0;});signals(S,dt);
+  if(m){if(m._dv!==c.dmg.ver&&!m.bk)bend(S);m.body.updateMatrixWorld(true);S.DU.uDI.value.copy(m.body.matrixWorld).invert();if(m.glb&&m.dead)m.glb.glows.forEach(s=>{if(s.visible&&m.dead(s))s.visible=false;});if(m.steers[0])m.steers.forEach(h=>{h.rotation.z=h.position.x*(m.lean||0)>0?-(m.lean||0):0;});signals(S,dt);
     // light smoke from a crumpled nose (grey-white, thin; never fire)
     if(c.dmg.f>=0.75&&S.mode==="drive"&&dt>0){S.smk=(S.smk||0)+dt*(4+Math.min(5,Math.abs(c.v)*0.3));while(S.smk>1){S.smk--;const f=[Math.sin(c.yaw),Math.cos(c.yaw)],d=m.S.len/2-0.75;puff(S,{x:c.x+f[0]*d+f[1]*R1()*0.35,y:c.y+0.85,z:c.z+f[1]*d-f[0]*R1()*0.35,vx:f[0]*c.v*0.55+R1()*0.2,vy:0.75+Math.random()*0.5,vz:f[1]*c.v*0.55+R1()*0.2,s:0.35,gs:1.7,c:SMK,a:0.34,T:1.6+Math.random()*0.9,dr:0.8});}}
     // spray from wet tyres
     if(W.wet>0.4&&Math.abs(c.v)>9&&dt>0&&!S.lo){S.spr=(S.spr||0)+dt*Math.min(40,Math.abs(c.v)*0.8);while(S.spr>1){S.spr--;const f=[Math.sin(c.yaw),Math.cos(c.yaw)],sd=Math.random()<0.5?-0.8:0.8;puff(S,{x:c.x-f[0]*1.7+f[1]*sd,y:c.y+0.2,z:c.z-f[1]*1.7-f[0]*sd,vx:f[0]*c.v*0.45+R1()*0.5,vy:0.9+Math.random(),vz:f[1]*c.v*0.45+R1()*0.5,s:0.25,gs:1.5,c:[0.78,0.81,0.84],a:0.13,T:0.55,dr:2,g:1});}}}
   partStep(S,dt);placeStreet(S);weather(S);};
-L.event=function(S,e){if(S.Q)RWQV.city(S,e);const calm=S.Q&&RWQ.quiet(S.Q)&&(e.k==="speed"||e.k==="red");if(calm)return;const N=RWUI.note?(...a)=>RWUI.note(S,...a):()=>{},T=RW_TEXT.life;
+L.event=function(S,e){if(window.RWMO)RWMO.hit(S,e);if(S.Q)RWQV.city(S,e);const calm=S.Q&&RWQ.quiet(S.Q)&&(e.k==="speed"||e.k==="red");if(calm)return;const N=RWUI.note?(...a)=>RWUI.note(S,...a):()=>{},T=RW_TEXT.life;
   if(e.k==="crash"||e.k==="traffic"){if(e.lv){snd.crash(e.lv);crashFx(S,e);S.shake=Math.max(S.shake,Math.min(0.55,0.14+e.lv*0.13));}S.lastBump=S.t;}
   else if(e.k==="scrape"){snd.scrape();for(let i=0;i<4;i++)puff(S,{x:e.x,y:0.5,z:e.z,vx:e.nx+R1(),vy:0.6,vz:e.nz+R1(),s:0.2,gs:0.8,c:GREY,a:0.25,T:0.6,dr:2});}
   else if(e.k==="honk"){const d=Math.hypot(e.x-S.car.x,e.z-S.car.z);if(d<70)setTimeout(()=>{if(RW.live)snd.honk(1-d/90);},(e.d||0)*1000);S.honks=(S.honks||0)+1;}

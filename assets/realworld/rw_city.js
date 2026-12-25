@@ -41,7 +41,7 @@ function volume(C,v){const K=R.TILES[v.tile],B=C.at(v.cx,v.cz),fb=B(v.tile),tr=B
         poly(tr,[at(a0,D,yl),at(a1,D,yl),at(a1,0.02,yt),at(a0,0.02,yt)],sn,c);poly(tr,[at(a1,D,yl-0.01),at(a0,D,yl-0.01),at(a0,0.02,yt-0.03),at(a1,0.02,yt-0.03)],[-sn[0],-sn[1],-sn[2]],cd);poly(tr,[at(a0,D,yl-0.22),at(a1,D,yl-0.22),at(a1,D,yl),at(a0,D,yl)],N,c);
         poly(tr,[at(a0,0.02,yl-0.02),at(a0,D,yl),at(a0,0.02,yt)],[-U[0],0,-U[1]],cd);poly(tr,[at(a1,D,yl),at(a1,0.02,yl-0.02),at(a1,0.02,yt)],[U[0],0,U[1]],cd);}
       if(kind!=="shop2"&&hsh(p[0]+2,p[1])<0.5&&C.S.extra){const y=Math.atan2(N[0],N[2]);for(const a of[mw*0.2,mw*0.8]){const q=at(a,2.5,0);if(RWS.surfaceAt(C.S.W,q[0],q[2])==="walk"&&kept(C.S.W,q[0],q[2]))C.S.extra.push({k:hsh(q[0],q[2])<0.55?"table":"planter",x:q[0],z:q[2],yaw:y,_l:LIFT,_r:hsh(q[0],q[2])});}}
-      {const k=C.names++%C.shops.length,r0=Math.floor(k/2),c0=k%2,H=0.50,Wd=Math.min(mw-1.6,4.4),a=(mw-Wd)/2,sy=kind==="shop1"?3.30:kind==="shop2"?4.08:3.98,q0=at(a,0.09,0);quad(sg,[q0[0],q0[2]],U,Wd,sy,sy+H,N,kind==="shop1"?[0.75,0.62,0.36]:[0.07,0.065,0.06],[c0/2,(r0+1)/8,(c0+1)/2,r0/8]);}}
+      {const k=C.names++%C.shops.length,sa=C.S.shopAt||(C.S.shopAt={});(sa[C.shops[k]]||(sa[C.shops[k]]=[])).push([p[0]+U[0]*mw/2+N[0]*4,p[1]+U[1]*mw/2+N[2]*4]);const r0=Math.floor(k/2),c0=k%2,H=0.50,Wd=Math.min(mw-1.6,4.4),a=(mw-Wd)/2,sy=kind==="shop1"?3.30:kind==="shop2"?4.08:3.98,q0=at(a,0.09,0);quad(sg,[q0[0],q0[2]],U,Wd,sy,sy+H,N,kind==="shop1"?[0.75,0.62,0.36]:[0.07,0.065,0.06],[c0/2,(r0+1)/8,(c0+1)/2,r0/8]);}}
     }
   if(v.ground)box(tr,x0-0.22,GH-0.12,z0-0.22,x1+0.22,GH+0.20,z1+0.22,t);
   if(v.belt){for(let f=v.belt;f<fl-1;f+=v.belt){const y=yb+(top-yb)*f/fl;box(tr,x0-0.10,y-0.12,z0-0.10,x1+0.10,y+0.10,z1+0.10,t,"");}}
@@ -95,7 +95,7 @@ function lawns(S,g,k){const W=S.W,c=[0.40,0.385,0.355],y=LIFT+0.02;S.lawns=[];co
   const M=S.M;for(const D of M.districts){if(D.id!=="downtown"&&D.id!=="midtown")continue;for(const b of D.blds){const[cx,cz,w,d]=b;for(const[nx,nz]of[[1,0],[-1,0],[0,1],[0,-1]])for(const t of[-0.28,0.28]){const L=(nx?d:w)*0.36;if(L<9)continue;for(const wd of[13,8,5]){const o=(nx?w/2:d/2)+3.4+wd/2,px=cx+nx*o+(nz?t*w:0),pz=cz+nz*o+(nx?t*d:0),hx=nx?wd/2:L/2,hz=nx?L/2:wd/2,q=[px-hx,pz-hz,px+hx,pz+hz];if(!ok(...q))continue;S.lawns.push(q);poly(g,[[q[0],y,q[3]],[q[2],y,q[3]],[q[2],y,q[1]],[q[0],y,q[1]]],[0,1,0],[1,1,1]);
     const e=0.22;for(const r of[[q[0]-e,q[1]-e,q[2]+e,q[1]],[q[0]-e,q[3],q[2]+e,q[3]+e],[q[0]-e,q[1],q[0],q[3]],[q[2],q[1],q[2]+e,q[3]]])box(k,r[0],LIFT-0.02,r[1],r[2],y+0.03,r[3],c,"bot");break;}}}}}
 /* how high the drawn pavement stands above the sim's flat ground at a point (cars, people and lamps are lifted onto it) */
-R.lift=function(S,x,z){if(x<-1225||x>1225||z>1085||z<-1085)return 0;const s=RWS.surfaceAt(S.W,x,z);return s==="walk"||s==="grass"?(RWS.heightAt(S.W,x,z)>0.05?0.06:LIFT):0;};
+R.lift=function(S,x,z){if(S.W.yard){const y=S.W.yard(x,z);if(y)return y==="grass"?0:0.06;}if(x<-1225||x>1225||z>1085||z<-1085)return 0;const s=RWS.surfaceAt(S.W,x,z);return s==="walk"||s==="grass"?(RWS.heightAt(S.W,x,z)>0.05?0.06:LIFT):0;};
 
 /* ---------- trees + street furniture: instanced, refreshed as the player moves ---------- */
 const TINT=[[0.92,1.0,0.86],[1.08,1.02,0.80],[0.80,0.92,0.84],[1.0,1.0,1.0],[1.14,0.98,0.72],[0.86,0.95,0.70]];
