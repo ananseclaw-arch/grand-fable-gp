@@ -6,6 +6,10 @@
 (function(){
 "use strict";
 const RW={live:false,v:1,districts:{},defs:{}};window.RW=RW;
+const VER=window.RW_VER,PK=window.RW_PACK;
+RW.on=n=>!!VER.on[n];   // later features ask this; see rw_version.js
+if(PK.names)for(const o of RW_MAP.pois.concat(RW_MAP.districts))for(const k of["name","line"])if(o[k])o[k]=named(o[k]);
+function named(s){for(const k in PK.names||{})s=s.split(k).join(PK.names[k]);return s;}   // a version may call a place something else
 let S=null;
 const RW_GLB={   // the SUV model's game-side numbers (tools/cars3d build); until suv.glb exists the SUV drives with the Thunder Ridge XL body
   suv:{src:"assets/cars3d/suv.glb?v=2",tyreX:0.86,xr:-1.48,tail:-2.49,pivotY:0.55,twF:0.3,twR:0.3,S:{len:5.13,w:2.23,rad:0.4,radR:0.4,xf:1.48,xr:-1.48},glows:[[-0.66,1.16,0.66,0.31],[0.66,1.16,0.66,0.31]],eye:[0.38, 1.66, -0.1],exh:[[-0.55, 0.44, -2.55]],nose:2.53,roofY:1.8,ride:0.36,hl:[[-0.72, 1.0, 2.429, 0.34], [0.72, 1.0, 2.429, 0.34]],blur:{col:0x5a5d64,max:0.22},tailCol:"#c4060e"}};
@@ -233,7 +237,7 @@ function kit(S,group,D){const T=THREE,groups={};const K={T,S,group,D,low:S.lo,rn
     if(kind==="tank"&&r()<0.45){const x=cx+(r()-0.5)*sw,z=cz+(r()-0.5)*sd;K.cyl("roof",S.mt.vc,x,top+2.2,z,1.7,2.6,la("#8a6a4a"),8);K.cone("roof",S.mt.vc,x,top+4.8,z,1.9,1.2,la("#6a4f37"),8);for(const[a,c]of[[1,1],[-1,1],[1,-1],[-1,-1]])K.box("roof",S.mt.vc,x+a*1.1,top,z+c*1.1,0.1,2.2,0.1,la("#3a3a3a"));}
     if(kind==="tower"&&h>140&&r()<0.6)K.box("roof",S.mt.vc,cx,top,cz,0.3,10+r()*18,0.3,la("#c8ccd2"));}},
   flush(cast){for(const k in groups){const q=groups[k];if(!q.g.p.length)continue;const m=gMesh(q.g,q.mat);m.castShadow=!!cast&&!S.lo;m.receiveShadow=!S.lo;group.add(m);delete groups[k];}},
-  board(text,w,h,bg,fg,font){const cv=document.createElement("canvas"),px=Math.min(512,Math.round(w*64));cv.width=px;cv.height=Math.round(px*h/w);const x=cv.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,cv.width,cv.height);x.fillStyle=fg;x.font=(font||"800 ")+Math.round(cv.height*0.56)+"px system-ui,-apple-system,Helvetica,Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(text,cv.width/2,cv.height*0.54,cv.width*0.92);
+  board(text,w,h,bg,fg,font){text=named(text);const cv=document.createElement("canvas"),px=Math.min(512,Math.round(w*64));cv.width=px;cv.height=Math.round(px*h/w);const x=cv.getContext("2d");x.fillStyle=bg;x.fillRect(0,0,cv.width,cv.height);x.fillStyle=fg;x.font=(font||"800 ")+Math.round(cv.height*0.56)+"px system-ui,-apple-system,Helvetica,Arial";x.textAlign="center";x.textBaseline="middle";x.fillText(text,cv.width/2,cv.height*0.54,cv.width*0.92);
     const t=new T.CanvasTexture(cv);t.encoding=T.sRGBEncoding;t.anisotropy=4;const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}));m.material.userData.lin=1;return m;},
   mat(col,o){const m=new T.MeshLambertMaterial(Object.assign({color:lin(col)},o||{}));m.userData.lin=1;return m;},
   std(col,r,me,o){const m=new T.MeshStandardMaterial(Object.assign({color:lin(col),roughness:r==null?0.6:r,metalness:me||0},o||{}));m.userData.lin=1;if(S.env)m.envMap=S.env.texture;return m;}};
@@ -418,15 +422,16 @@ RW.start=function(opts){if(RW.live)RW.stop();opts=opts||{};const T=THREE,pr=read
   on(S.cv,"webglcontextlost",()=>{if(S)S.fx.lost=true;});on(S.cv,"webglcontextrestored",()=>{if(!S)return;S.fx.o=null;S.fx.ready=0;S.fx.lost=false;});   // the blur texture is rebuilt on the next frame
   on(window,"keydown",e=>{if(!S)return;const k=e.key.toLowerCase();if(RWUI.onKey(S,k,e))return;S.keys.add(k);if(S.sheet||S.mapOn)return;if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(k))e.preventDefault();});
   on(window,"keyup",e=>{if(!S)return;if(e.key===" "&&S.keys.has(" "))e.preventDefault();/* a button that still has the focus must not click */S.keys.delete(e.key.toLowerCase());});
-  on(window,"blur",()=>{if(S){S.keys.clear();if(S.release)S.release();}});on(window,"pagehide",()=>{if(S&&S.release)S.release();});
-  on(document,"visibilitychange",()=>{if(!S)return;if(document.hidden){GPA.stopEngine();S.keys.clear();if(S.release)S.release();}else if(S.mode==="drive"){GPA.startEngine();}S.last=null;});
+  on(window,"blur",()=>{if(S){S.keys.clear();if(S.release)S.release();}});on(window,"pagehide",()=>{if(S&&S.release)S.release();if(S&&VER.resume)savePlace(S);});
+  on(document,"visibilitychange",()=>{if(!S)return;if(document.hidden){if(VER.resume)savePlace(S);GPA.stopEngine();S.keys.clear();if(S.release)S.release();}else if(S.mode==="drive"){GPA.startEngine();}S.last=null;});
   RWUI.bind(S);
   if(typeof P!=="undefined"&&P&&typeof P.gpMute==="boolean")GPA.muted=P.gpMute;GPA.setMute(GPA.muted);GPA.startEngine();
   if(X&&window.RWP&&S.PD.folk)setTimeout(()=>RWP.load(),400);
   RW.live=true;S.t0=performance.now();S.raf=requestAnimationFrame(frame);
   hookApi();return true;};
+function savePlace(s){try{if(s.car&&s.mode!=="walk")saveRw({car:s.car.id,x:+s.car.x.toFixed(1),z:+s.car.z.toFixed(1),yaw:+s.car.yaw.toFixed(3)});else if(s.car)saveRw({car:s.car.id,x:+s.car.x.toFixed(1),z:+s.car.z.toFixed(1),yaw:+s.car.yaw.toFixed(3)});}catch(e){}}
 RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=false;
-  try{if(s.car&&s.mode!=="walk")saveRw({car:s.car.id,x:+s.car.x.toFixed(1),z:+s.car.z.toFixed(1),yaw:+s.car.yaw.toFixed(3)});else if(s.car)saveRw({car:s.car.id,x:+s.car.x.toFixed(1),z:+s.car.z.toFixed(1),yaw:+s.car.yaw.toFixed(3)});}catch(e){}
+  savePlace(s);
   s.listeners.forEach(([t,ev,f,o])=>{try{t.removeEventListener(ev,f,o);}catch(e){}});s.listeners=[];
   try{GPA.stopEngine();}catch(e){}
   try{RWUI.unbind&&RWUI.unbind(s);}catch(e){}
@@ -440,7 +445,7 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   document.body.classList.remove("rw-on");S=null;RW.S=null;};
 
 /* ---------- controls (jobs 1224-0840, 1224-0949): wheel or arrows, how quick it feels, driving help (dh 2 Full, 1 Some, 0 Off), lane help, town or racing speed, brake help. "str" is a new name on purpose: everybody starts with the big arrows once ---------- */
-function readCtl(){const p=readRw(),f=p.feel;return{dh:p.dh===0||p.dh===1?p.dh:2,wheel:p.str==="wheel",feel:f===1||f===2?f:0,help:p.lane!==0,real:p.speed!=="fast",aid:p.aid!==0};}
+function readCtl(){const p=readRw(),f=p.feel,D=VER.def;return{dh:p.dh===0||p.dh===1||p.dh===2?p.dh:D.dh,wheel:p.str?p.str==="wheel":D.wheel,feel:f===1||f===2?f:0,help:p.lane!==0,real:p.speed?p.speed!=="fast":D.real,aid:p.aid!==0};}
 RW.setCtl=function(o){if(!S)return;Object.assign(S.ctl,o);const c=S.ctl;saveRw({dh:c.dh,str:c.wheel?"wheel":"arrows",feel:c.feel,lane:c.help?1:0,speed:c.real?"real":"fast",aid:c.aid?1:0});if(S.Q)S.Q.real=c.real;RWUI.ctlChanged(S);};
 /* gamepad: left stick or d-pad steers, right trigger or A = DRIVE, left trigger or B = REVERSE (it brakes first, like the button) */
 function readPad(S){if(!navigator.getGamepads||(!S.pad&&S.frame%60))return null;let g=null;try{g=[...navigator.getGamepads()].find(q=>q&&q.connected&&q.axes.length>1);}catch(e){}S.pad=!!g;if(!g)return null;

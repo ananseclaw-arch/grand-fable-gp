@@ -103,39 +103,18 @@ V.build=function(S){if(!S.Q)return;const T=THREE,K=RWL.kit,W=S.W,q=W.q,v=S.qv,of
   const m=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});m.toneMapped=false;m.userData.lin=1;v.arrow=new T.Mesh(K.geo(b),m);v.arrow.visible=false;v.arrow.frustumCulled=false;S.scene.add(v.arrow);}
  // the light column over a goal
  {const g=new T.CylinderGeometry(1,1,1,24,1,true);g.translate(0,0.5,0);const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{c:{value:new T.Color(1,0.6,0.1)},k:{value:1}},vertexShader:"varying float h;varying float e;void main(){h=uv.y;vec4 w=modelMatrix*vec4(position,1.0);vec3 n=vec3(position.x,0.0,position.z),v=cameraPosition-w.xyz;v.y=0.0;e=abs(dot(normalize(n),normalize(v)));gl_Position=projectionMatrix*viewMatrix*w;}",fragmentShader:"varying float h;varying float e;uniform vec3 c;uniform float k;void main(){gl_FragColor=vec4(c,pow(1.0-h,1.6)*0.42*k*e*e);}"});m.userData.lin=1;m.userData.rwp=1;v.beam=new T.Mesh(g,m);v.beam.visible=false;v.beam.frustumCulled=false;v.beam.renderOrder=6;S.scene.add(v.beam);}
- figures(S);if(S.Q.prog.ch>=6)fair(S);};
+ figures(S);if(V.fair&&S.Q.prog.ch>=6)V.fair(S);};
+V.kit={ell,tube,tbox,lin,liftOf,BUV,TAU};
 
-/* ---------- people, Ananse the spider, Biscuit, kittens ---------- */
+/* ---------- people waiting on the pavement ---------- */
 function figures(S){const T=THREE,K=RWL.kit,v=S.qv,n=8,mat=K.flatMat(S,{k:"f"}),inst=(g,m,c)=>{const o=new T.InstancedMesh(g,m,c);o.count=0;o.frustumCulled=false;o.castShadow=!S.lo;o.receiveShadow=!S.lo;S.scene.add(o);return o;};v.D=new T.Object3D();v.people=[];
  if(S.X){["manA","womanA","womanB"].forEach(k=>{const g=S.X.geo(k);for(const a of["aTop","aLeg","aSkin"])g.setAttribute(a,new T.InstancedBufferAttribute(new Float32Array(n*3),3));g.setAttribute("aP",new T.InstancedBufferAttribute(new Float32Array(n*4),4));v.people.push(inst(g,S.mt.ped,n));});}
  else{const b=K.B(),w=[1,1,1];ell(b,K,0,1.05,0,0.22,0.38,0.16,w);tube(b,[0.1,0,0],[0.1,0.8,0],0.07,0.09,w);tube(b,[-0.1,0,0],[-0.1,0.8,0],0.07,0.09,w);ell(b,K,0,1.58,0,0.14,0.17,0.14,w);tube(b,[0.2,1.3,0],[0.42,1.75,0.05],0.05,0.045,w);const o=inst(K.geo(b),mat,n*3);o.count=n*3;/* three sizes the colour list by count */for(let i=0;i<n*3;i++)o.setColorAt(i,new T.Color(1,1,1));o.count=0;v.people=[o];}
- const blk=lin("#20222b"),bl2=lin("#343848"),wht=lin("#f7f5ef"),gold=lin("#e0a020"),grn=lin("#2f7a45"),red=lin("#b3372b");
- {const b=K.B();ell(b,K,0,1.02,-0.22,0.52,0.50,0.56,blk,14,10);ell(b,K,0,1.42,0.26,0.40,0.38,0.36,bl2,14,10);for(const s of[-1,1]){ell(b,K,s*0.16,1.50,0.53,0.135,0.155,0.09,wht,10,8);ell(b,K,s*0.15,1.49,0.61,0.06,0.075,0.035,lin("#0c0d10"),8,6);}
-  for(let i=0;i<5;i++){const a=-0.5+i*0.25;ell(b,K,Math.sin(a)*0.17,1.265-Math.cos(a)*0.035+0.03*Math.abs(i-2),0.56+Math.cos(a)*0.03,0.03,0.017,0.02,wht,6,4);}
-  for(let i=0;i<20;i++){const a=i/20*TAU,d=(i+1)/20*TAU,c=[gold,grn,red,blk][i%4],P=(t,y,r)=>[Math.sin(t)*r*0.40,y,0.26+Math.cos(t)*r*0.36];K.poly(b,[P(a,1.62,0.86),P(d,1.62,0.86),P(d,1.73,0.66),P(a,1.73,0.66)],[Math.sin(a),0.4,Math.cos(a)],c,[K.GREY,K.GREY,K.GREY,K.GREY]);}
-  for(const s of[-1,1])for(let i=0;i<4;i++){const an=(-0.75+i*0.5),z=-0.1+i*0.14,kx=s*(0.92+0.05*i),kz=z+an*0.8,wave=s>0&&i===3;tube(b,[s*0.38,1.05,z],[kx,wave?1.7:1.35,kz],0.06,0.05,blk);tube(b,[kx,wave?1.7:1.35,kz],wave?[kx+0.12,2.25,kz+0.1]:[s*(1.12+0.05*i),0,kz*1.35],0.05,0.028,bl2);}
-  v.spider=inst(K.geo(b,0.4),mat,3);}
- const pet=(o)=>{const b=K.B(),c=lin(o.c),c2=lin(o.c2),d=lin("#17130f");ell(b,K,0,0.40,-0.05,0.17,0.17,0.34,c,12,8);ell(b,K,0,0.36,0.14,0.13,0.14,0.14,c2,10,7);tube(b,[0,0.46,0.22],[0,0.64,0.34],0.11,0.11,c);ell(b,K,0,0.70,0.38,o.hr,o.hr*0.95,o.hr*0.95,c,12,9);
-   for(const s of[-1,1]){tube(b,[s*0.10,0.36,0.17],[s*0.10,0.02,0.19],0.052,0.045,s>0?c:c2);tube(b,[s*0.10,0.36,-0.26],[s*0.11,0.02,-0.27],0.060,0.045,c);ell(b,K,s*0.10,0.035,0.21,0.05,0.035,0.07,c2,8,5);ell(b,K,s*0.11,0.035,-0.25,0.05,0.035,0.07,c2,8,5);ell(b,K,s*0.068,0.735,0.38+o.hr*0.84,0.028,0.034,0.02,d,8,6);
-    if(o.cat){const G=K.GREY,p=[[s*0.05,0.82,0.36],[s*0.15,0.79,0.36],[s*0.12,0.95,0.37]];K.poly(b,p,[0,0,1],c,[G,G,G]);K.poly(b,p.slice().reverse(),[0,0,1],c,[G,G,G]);const q=[p[0],p[1],[s*0.10,0.82,0.28]];K.poly(b,q,[0,0.5,-1],c,[G,G,G]);K.poly(b,[p[1],p[2],q[2]],[s,0.3,-0.4],c,[G,G,G]);K.poly(b,[p[2],p[0],q[2]],[-s,0.3,-0.4],c,[G,G,G]);K.poly(b,[p[2],p[1],q[2]],[s,0.3,-0.4],c,[G,G,G]);K.poly(b,[p[0],p[2],q[2]],[-s,0.3,-0.4],c,[G,G,G]);}else ell(b,K,s*0.155,0.69,0.36,0.035,0.115,0.065,c2,8,7);}
-   if(!o.cat)ell(b,K,0,0.655,0.38+o.hr*0.95,0.072,0.058,0.085,c2,10,7);else ell(b,K,0,0.665,0.38+o.hr*0.9,0.05,0.035,0.035,c2,8,6);ell(b,K,0,0.68,0.38+o.hr*0.95+(o.cat?0.03:0.08),0.025,0.018,0.015,d,6,5);
-   for(let i=0;i<12;i++){const a=i/12*TAU,e=(i+1)/12*TAU,P=(t,y)=>[Math.sin(t)*0.125,y+Math.cos(t)*0.03,0.29+Math.cos(t)*0.12];K.poly(b,[P(a,0.52),P(e,0.52),P(e,0.565),P(a,0.565)],[Math.sin(a),0,Math.cos(a)],lin(o.col),[K.GREY,K.GREY,K.GREY,K.GREY]);}
-   if(o.cat){tube(b,[0,0.46,-0.36],[0.05,0.72,-0.52],0.035,0.032,c);tube(b,[0.05,0.72,-0.52],[0.12,0.92,-0.46],0.032,0.02,c2);}else{tube(b,[0,0.48,-0.34],[0,0.70,-0.48],0.04,0.03,c);ell(b,K,0,0.73,-0.50,0.04,0.06,0.04,c2,8,6);}
-   return inst(K.geo(b,0.75),mat,2);};
- v.pets={puppy:pet({c:"#b9793a",c2:"#f0dfc2",col:"#d2342b",hr:0.155}),kitten:pet({c:"#d98a3a",c2:"#f5ead8",col:"#2f7fd0",hr:0.150,cat:1})};}
-/* the fair at Wise Lion Park, once the story is finished */
-function fair(S){const v=S.qv,K=RWL.kit,g=S.W.q.chap[5];if(v.fair)return;v.fair=1;const b=K.B(),W=S.W,ax=g.fx-g.x,az=g.fz-g.z,l=Math.hypot(ax,az),n=[ax/l,az/l],d=[Math.sin(g.yaw),Math.cos(g.yaw)],cs=["#d2342b","#f2c21b","#2f7a45","#2563a8","#e0603f","#6b46b8"].map(lin),G=K.GREY,pole=lin("#e9e2d2");
- const at=(a,o)=>[g.fx+d[0]*a+n[0]*o,g.fz+d[1]*a+n[1]*o],ok=p=>RWQ.clearLine&&!RWS.blockedAt(W,p[0],p[1],0.6);const yw0=Math.atan2(-n[0],-n[1]),posts=[];for(let i=-3;i<=3;i++){const p=at(i*6,3.6);if(ok(p))posts.push(p.concat(liftOf(S,p[0],p[1])));}
- posts.forEach((p,i)=>{tube(b,[p[0],p[2],p[1]],[p[0],p[2]+3.6,p[1]],0.06,0.05,pole,8);ell(b,K,p[0],p[2]+3.68,p[1],0.12,0.12,0.12,cs[1],8,6);
-  for(let k=0;k<4;k++){const t=k*1.7+i,x=p[0]+Math.sin(t)*0.42,z=p[1]+Math.cos(t)*0.42,y=p[2]+4.55+0.36*((k*3+i)%3);tube(b,[p[0],p[2]+3.6,p[1]],[x,y-0.4,z],0.012,0.012,pole,4);ell(b,K,x,y,z,0.33,0.41,0.33,cs[(k+i*2)%6],12,9);}
-  const q=posts[i+1];if(!q)return;const N=9;for(let k=0;k<N;k++){const f=t=>{const u=t/N;return[p[0]+(q[0]-p[0])*u,p[2]+3.5-1.1*4*u*(1-u)*0.35,p[1]+(q[1]-p[1])*u];},A=f(k),B=f(k+1),M=[(A[0]+B[0])/2,(A[1]+B[1])/2-0.42,(A[2]+B[2])/2];tube(b,A,B,0.014,0.014,pole,4);K.poly(b,[A,M,B],[-n[0],0,-n[1]],cs[k%6],[G,G,G]);K.poly(b,[B,M,A],[n[0],0,n[1]],cs[k%6],[G,G,G]);}});
- for(const a of[-7,7,-13]){const p=at(a,6.4);if(!ok(p))continue;const y=liftOf(S,p[0],p[1]),r=1.5;for(let i=0;i<12;i++){const t=i/12*TAU,e=(i+1)/12*TAU,P=(u,R,h)=>[p[0]+Math.sin(u)*R,y+h,p[1]+Math.cos(u)*R],c=i%2?cs[(a+13)%3]:pole,nn=[Math.sin(t),0.6,Math.cos(t)];K.poly(b,[P(t,r*1.12,2.1),P(e,r*1.12,2.1),P(e,0.02,3.3),P(t,0.02,3.3)],nn,c,[G,G,G,G]);K.poly(b,[P(t,r*1.12,1.85),P(e,r*1.12,1.85),P(e,r*1.12,2.1),P(t,r*1.12,2.1)],nn,c,[G,G,G,G]);}for(let i=0;i<4;i++){const t=i/4*TAU+0.78;tube(b,[p[0]+Math.sin(t)*r,y,p[1]+Math.cos(t)*r],[p[0]+Math.sin(t)*r,y+2.1,p[1]+Math.cos(t)*r],0.05,0.05,pole,6);}tbox(b,K,p[0],y,p[1],0.75,y+0.9,0.45,yw0,lin("#a8763f"));tbox(b,K,p[0],y+0.9,p[1],0.9,y+0.98,0.55,yw0,pole);for(let i=0;i<4;i++)ell(b,K,p[0]+Math.cos(yw0)*(i*0.4-0.6),y+1.12,p[1]-Math.sin(yw0)*(i*0.4-0.6),0.13,0.14,0.13,cs[i],8,6);}
- const s=at(0,4.6),yw=Math.atan2(-n[0],-n[1]),y=liftOf(S,s[0],s[1]);for(const e of[-1.9,1.9])tbox(b,K,s[0]+Math.cos(yw)*e,y,s[1]-Math.sin(yw)*e,0.08,y+4.1,0.08,yw,pole);tbox(b,K,s[0],y+2.75,s[1],2.3,y+4.2,0.08,yw,lin("#1b1f2a"),BUV(3));
- v.fairM=v.mesh(b,v.mt,true);v.crowd=[];["adwoa","yaw","sena","ama","tunde","abena","efua","kojo","kofi"].forEach((w,i)=>{const p=at((i-4)*1.9+(i%2)*0.5,1.1+(i%3)*0.8);if(ok(p))v.crowd.push({who:w,x:p[0],z:p[1],face:yw});});}
-V.fair=fair;
-/* gates of a time trial: two striped posts and a web banner; all of them in one piece */
-function gates(S,id){const v=S.qv,K=RWL.kit;if(v.gm){S.scene.remove(v.gm);v.gm.geometry.dispose();v.gm=null;}if(!id)return;const b=K.B(),A=lin("#6b46b8"),B=lin("#f4f1ea"),G=K.GREY;
+ if(V.story)V.story.build(S,inst,mat);}   // the story's own characters (rw_story.js), when this version has them
+/* gates of a time trial: two striped posts and a banner; all of them in one piece */
+function gates(S,id){const v=S.qv,K=RWL.kit;if(v.gm){S.scene.remove(v.gm);v.gm.geometry.dispose();v.gm=null;}if(!id)return;const b=K.B(),A=lin(V.story?"#6b46b8":"#d97a12"),B=lin("#f4f1ea"),G=K.GREY;
  for(const g of S.W.q.marks[id].st){const c=Math.cos(g.yaw),s=Math.sin(g.yaw),y=RWS.heightAt(S.W,g.x,g.z),P=(a,h,d)=>[g.x+c*a+s*(d||0),y+h,g.z-s*a+c*(d||0)];for(const e of[-1,1]){for(let i=0;i<6;i++)tube(b,P(e*g.half,i*0.95),P(e*g.half,(i+1)*0.95),0.17,0.17,i%2?A:B,10);const t=P(e*g.half,5.85);ell(b,K,t[0],t[1],t[2],0.32,0.32,0.32,lin("#ffd13b"),10,8);}
+  if(!V.story){const t=P(0,0);tbox(b,K,t[0],y+5.2,t[2],g.half,y+5.75,0.07,g.yaw,A);continue;}   // a plain beam; the story hangs its webs here
   const w=g.half,web=(p,q)=>{tube(b,p,q,0.045,0.045,B,5);};for(let k=0;k<3;k++){const h=5.6-k*0.55,sag=0.35+0.12*k,N=8;for(let i=0;i<N;i++){const f=u=>P(-w+2*w*u,h-sag*4*u*(1-u));web(f(i/N),f((i+1)/N));}}for(let i=1;i<8;i++){const u=i/8,f=k=>P(-w+2*w*u,5.6-k*0.55-(0.35+0.12*k)*4*u*(1-u));web(f(0),f(2));}}
  v.gm=v.mesh(b,v.mt,true);}
 V.gates=gates;
@@ -192,14 +171,14 @@ V.frame=function(S,dt){const Q=S.Q,v=S.qv,c=S.car,W=S.W;if(!Q)return;v.t+=dt;
  S.DU.uDirt.value=c.dirt>0.02?c.dirt:0;
  V.hud(S,dt);
  if(v.dirty&&(v.sv=(v.sv||0)+dt)>3||Q.prog.km!==v.km0&&(v.kt=(v.kt||0)+dt)>25){v.sv=v.kt=0;v.km0=Q.prog.km;V.save(S);}};
-function drawFigs(S,L){const v=S.qv,D=v.D,c=S.car,n=v.people.map(()=>0),pc={puppy:0,kitten:0};let sp=0;const col=v.C||(v.C=new THREE.Color());
+function drawFigs(S,L){const v=S.qv,D=v.D,c=S.car,n=v.people.map(()=>0),pc=V.story?{puppy:0,kitten:0}:{};let sp=0;const col=v.C||(v.C=new THREE.Color());
  for(const f of L){if(S.mode==="drive"&&!RWQ.shown(c,f.x,f.z))continue;const y=f.y==null?liftOf(S,f.x,f.z):f.y;D.rotation.set(0,f.face,0);
   if(f.pet){const o=v.pets[f.pet];if(pc[f.pet]>1)continue;D.position.set(f.x,y+(S.rm?0:Math.max(0,Math.sin(v.t*7))*0.09),f.z);D.rotation.y+=S.rm?0:Math.sin(v.t*2.1)*0.25;D.scale.setScalar(1.8);D.updateMatrix();o.setMatrixAt(pc[f.pet]++,D.matrix);continue;}
   if(f.who==="ananse"){if(sp>2)continue;D.position.set(f.x,y+(S.rm?0:0.05*Math.abs(Math.sin(v.t*3))),f.z);D.scale.setScalar(1.05);D.updateMatrix();v.spider.setMatrixAt(sp++,D.matrix);continue;}
   if(window.RWP&&RWP.ready(S)){RWP.fig(S,f,y);continue;}const w=V.WHO[f.who]||V.WHO.yaw,k=S.X?w.g:0,m=v.people[k];if(n[k]>=m.instanceMatrix.count)continue;const i=n[k]++;D.position.set(f.x,y,f.z);D.scale.setScalar(w.s||1);D.updateMatrix();m.setMatrixAt(i,D.matrix);
   if(S.X){const a=m.geometry.attributes;a.aTop.array.set(lin(w.top),i*3);a.aLeg.array.set(lin(w.leg),i*3);a.aSkin.array.set(lin(w.skin),i*3);a.aP.array[i*4]=0;a.aP.array[i*4+1]=f.wave?-2.7+Math.sin(v.t*(S.rm?1:7)+f.x)*0.3:0;}else{m.setColorAt(i,col.set(w.top).convertSRGBToLinear());}}
  v.people.forEach((m,k)=>{m.count=n[k];m.visible=n[k]>0;if(n[k]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;if(S.X)for(const a of["aTop","aLeg","aSkin","aP"])m.geometry.attributes[a].needsUpdate=true;}});
- v.spider.count=sp;v.spider.visible=sp>0;v.spider.instanceMatrix.needsUpdate=true;for(const k in pc){v.pets[k].count=pc[k];v.pets[k].visible=pc[k]>0;v.pets[k].instanceMatrix.needsUpdate=true;}}
+ if(V.story){v.spider.count=sp;v.spider.visible=sp>0;v.spider.instanceMatrix.needsUpdate=true;for(const k in pc){v.pets[k].count=pc[k];v.pets[k].visible=pc[k]>0;v.pets[k].instanceMatrix.needsUpdate=true;}}}
 
 /* ---------- maps ---------- */
 V.mini=function(S,x,o){const v=S.qv,Q=S.Q;if(!Q)return;const{px,pz,K,sc,R,c,yaw}=o,a=yaw+Math.PI,cs=Math.cos(a),sn=Math.sin(a),at=(wx,wz,edge)=>{let dx=wx-px,dz=wz-pz;const d=Math.hypot(dx,dz),L=R*0.84;if(d>L){if(!edge)return null;dx*=L/d;dz*=L/d;}const u=dx*K*sc,w=dz*K*sc;return[c+u*cs-w*sn,c+u*sn+w*cs];};
