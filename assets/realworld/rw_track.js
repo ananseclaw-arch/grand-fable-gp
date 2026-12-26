@@ -24,7 +24,8 @@ wrapF(RWUI,"mapPrep",(g,a)=>{const r=g.apply(RWUI,a);if(a[0].tk)Dr.map(a[0]);ret
 wrapF(RWMO,"list",(g,a)=>{const S=a[0],L=g.apply(RWMO,a);if(S.tk&&!L._tk){L._tk=1;const k=RWS.nearestLanePoint(S.W,D.lane[0],D.lane[1],{noHwy:true});L.push({id:"track",name:T.name,kind:"place",x:k.x,z:k.z,yaw:k.yaw,line:T.line,key:T.key,foot:[[1193.5,-158],[1180,-160],D.at(0,4)]});}return L;});
 wrapF(RWMO,"mapOpen",(g,a)=>{g.apply(RWMO,a);const S=a[0];if(!S.tk||!S.mo.gps)return;const q=a[1](D.x,D.z),pins=$("rwPins"),pl=$("rwPlaces"),go=()=>RWMO.card(S,RWMO.byId(S,"track"));
  pins.insertAdjacentHTML("beforeend",'<button class="rw-pin mo-pin" data-mo="track" style="left:'+q[0].toFixed(1)+'px;top:'+q[1].toFixed(1)+'px" aria-label="'+E(T.name)+'"><i>'+FLAG+'</i></button>');pins.lastElementChild.onclick=go;
- if(pl){const b=document.createElement("button");b.dataset.mo="track";b.textContent=T.name;b.onclick=go;pl.insertBefore(b,pl.children[2]||null);}});
+ if(pl){const b=document.createElement("button");b.dataset.mo="track";b.textContent=T.name;b.onclick=go;pl.insertBefore(b,pl.children[2]||null);
+  if(pl.children.length>14)setTimeout(()=>{pl.classList.add("rw-sheet-scroll");Object.assign(pl.style,{maxHeight:innerHeight<500?"96px":"36%",overflowY:"auto",touchAction:"pan-y",overscrollBehavior:"contain",scrollbarWidth:"none"});},0);}});   // many places (Adult): the list scrolls and no longer lies over the pins
 const here=S=>{const m=RWMO.me(S);return D.lots(m.x,m.z,0)||D.near(m.x,m.z)||Math.hypot(m.x-D.lane[0],m.z-D.lane[1])<11;};
 RWMO.acts.push(S=>{if(!S.tk||S.tb||!here(S)||S.mode==="drive"&&Math.abs(S.car.v)>0.5)return null;return{k:"track",t:T.enter,i:FLAG,f:()=>entry(S)};});
 wrapF(RWMO,"frame",(g,a)=>{g.apply(RWMO,a);const S=a[0],q=S.tk;if(!q)return;if(q.G){const m=RWMO.me(S);q.G.visible=Math.hypot(m.x-D.x,m.z-D.z)<1500;if(S.frame%20===0)Dr.light(S,q.G);}
