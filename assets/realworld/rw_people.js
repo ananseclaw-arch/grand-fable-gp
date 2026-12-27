@@ -36,7 +36,7 @@ function add(S,F,id){const T=THREE,m=P.A.by[id],cap=id===P.ME?1:5,mt=S.rstd({rou
       ve:"vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);",fh:"uniform sampler2D tPs;varying vec2 vPu,vPk;varying vec3 vPt;",
       col:"{vec4 t=texture2D(tPs,vPu);if(vPk.x>0.5&&t.a<0.38)discard;diffuseColor.rgb=sL(t.rgb)*mix(vec3(1.0),vPt,vPk.y);}",rough:"roughnessFactor=mix(0.62,0.9,vPk.y);"});
     F.by[id]={m,mesh:[0,1,2].map(l=>{const q=new T.InstancedMesh(geoOf(m,l,cap),mat,cap);q.count=0;q.visible=false;q.frustumCulled=false;q.castShadow=!S.lo&&l<2;q.receiveShadow=!S.lo;q.customDepthMaterial=F.depth;S.scene.add(q);return q;})};}
-P.drop=function(S,id){const F=S&&S.fk,o=F&&F.by[id];if(!o)return;for(const q of o.mesh){S.scene.remove(q);q.geometry.dispose();}o.mesh[0].material.dispose();delete F.by[id];const an=F.an.get("me");if(an){F.rows.push(an.row);F.an.delete("me");}};
+P.drop=function(S,id){const F=S&&S.fk;if(!F)return;if(id==="me"){const an=F.an.get("me");if(an){F.rows.push(an.row);F.an.delete("me");}}/* he may have walked as somebody else until now */const o=F.by[id];if(!o)return;for(const q of o.mesh){S.scene.remove(q);q.geometry.dispose();}o.mesh[0].material.dispose();delete F.by[id];};
 P.add=function(S,id){if(S&&S.fk&&P.A.by[id]&&!S.fk.by[id])add(S,S.fk,id);};P.person=person;
 function build(S){const T=THREE,A=P.A,F={by:{},rows:[],an:new Map(),D:new T.Object3D(),fig:[],calls:0};S.fk=F;for(let i=ROWS-1;i>=0;i--)F.rows.push(i);
   F.data=new Float32Array(NB*3*ROWS*4);F.tex=new T.DataTexture(F.data,NB*3,ROWS,T.RGBAFormat,T.FloatType);F.tex.internalFormat="RGBA32F";F.tex.minFilter=F.tex.magFilter=T.NearestFilter;F.tex.generateMipmaps=false;F.uBn={value:F.tex};
