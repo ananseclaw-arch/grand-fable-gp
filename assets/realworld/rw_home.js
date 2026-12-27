@@ -141,7 +141,8 @@ function camera(A,dt){const S=A.S,w=A.walk,c=A.roof?S.cam:A.cam,asp=innerWidth/i
  if(A.camSet){[px,py,pz,lx,ly,lz,fov]=A.camSet(A,asp);}
  else{const d=(asp>1?3.5:3.9)*(A.roof?1.25:1),s=Math.sin(S.cy),k=Math.cos(S.cy);px=w.x-s*d;pz=w.z-k*d;py=A.oy+(A.roof?3.0:asp>1?2.3:2.65);lx=w.x+s*0.7;ly=A.oy+0.95;lz=w.z+k*0.7;if(!A.roof){px=clamp(px,A.ox-A.half[0]+0.25,A.ox+A.half[0]-0.25);} /* never out through a side wall */ }
   /* stage 4: a room with a wall across it keeps the camera on your side of it: camZ -> [nearest z, farthest z, height, look height] */
-  const cz=!A.camSet&&A.camZ&&A.camZ(A);if(cz){pz=clamp(pz,A.oz+cz[0],A.oz+cz[1]);py=cz[2];ly=cz[3];}
+  const cz=!A.camSet&&A.camZ&&A.camZ(A);if(cz){pz=clamp(pz,A.oz+cz[0],A.oz+cz[1]);py=cz[2];ly=cz[3];
+   if(cz[4]!=null)px=clamp(px,A.ox-cz[4],A.ox+cz[4]);if(cz[5]){lx=w.x+Math.sin(S.cy)*cz[5];lz=w.z+Math.cos(S.cy)*cz[5];}if(cz[6])fov=cz[6];}   /* optional: how far to the side, how far ahead it looks, and the lens */
  const e=A.camAt?1-Math.exp(-dt*(A.camSet?3.2:9)):1;A.camAt=A.camAt||[0,0,0,0,0,0];[px,py,pz,lx,ly,lz].forEach((v,i)=>{A.camAt[i]+=(v-A.camAt[i])*e;});
  c.position.set(A.camAt[0],A.camAt[1],A.camAt[2]);c.lookAt(A.camAt[3],A.camAt[4],A.camAt[5]);if(Math.abs(c.fov-fov)>0.05){c.fov+=(fov-c.fov)*(e===1?1:Math.min(1,dt*4));c.updateProjectionMatrix();}}
 function body(A,dt){const S=A.S,F=A.fake;if(window.RWP&&S.X){F.frame++;F.t+=dt;const a=A.cam;a.updateMatrixWorld();RWP.frame(F,dt);}

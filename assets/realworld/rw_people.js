@@ -146,7 +146,7 @@ function draw(S,an,o,dt,near2){const T=THREE,F=S.fk,cam=S.cam.position,d=Math.hy
   if(o.hm){// turn the whole body about its hips, and put the hips where the caller wants them
     D.rotation.set(o.hm.pitch,o.yaw,o.hm.roll||0,"YXZ");const v=F.v3||(F.v3=new T.Vector3());v.set(an.hip[0],an.hip[1],an.hip[2]).multiplyScalar(an.sc).applyEuler(D.rotation);D.position.set(o.x-v.x,o.hm.y-v.y,o.z-v.z);}
   D.updateMatrix();q.setMatrixAt(i,D.matrix);if(o.me&&an.hand){const v=F.v4||(F.v4=new T.Vector3());v.set(an.hand[0],an.hand[1],an.hand[2]).applyMatrix4(D.matrix);o.handW=[v.x,v.y,v.z];}if(B.sw)B.sw.uSwim.value=o.swim?1:0;if(o.hm)D.position.set(o.x,an.y,o.z);if(o.lie){D.rotation.set(0,o.yaw,0);D.position.y-=0.13*o.lie;}const a=q.geometry.attributes.aIn.array,t=o.tint||TINT[0];a[i*4]=an.row;a[i*4+1]=t[0];a[i*4+2]=t[1];a[i*4+3]=t[2];F.drawn++;
-  if(d<70&&!o.hm){D.position.y+=0.025;D.scale.set(0.85,1,0.85);D.updateMatrix();F.blob.setMatrixAt(F.blob.count++,D.matrix);}
+  if(d<70&&(!o.hm||o.hm.shadow)){D.position.y+=0.025;D.scale.set(0.85,1,0.85);D.updateMatrix();F.blob.setMatrixAt(F.blob.count++,D.matrix);}
   if(an.hq&&S.frame-an.hq[7]<3&&d<30&&an.lay.length&&an.lay[an.lay.length-1].w>0.5){const H=an.hq,W=F.W||(F.W=[new T.Matrix4(),new T.Matrix4(),new T.Quaternion(),new T.Vector3(),new T.Vector3(1,1,1),new T.Euler()]);D.position.set(o.x,an.y,o.z);D.scale.setScalar(an.sc);D.updateMatrix();
     W[0].compose(W[3].set(H[4],H[5],H[6]),W[2].set(H[0],H[1],H[2],H[3]),W[4]);W[1].makeRotationFromEuler(W[5].set(P.PH[3],P.PH[4],P.PH[5]));W[1].setPosition(P.PH[0],P.PH[1],P.PH[2]);W[0].multiply(W[1]).premultiply(D.matrix);F.phone.setMatrixAt(F.phone.count++,W[0]);}}
 P.ready=S=>P.state==="ok"&&!!S.X&&!!S.gl2;

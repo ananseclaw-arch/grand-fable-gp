@@ -9,7 +9,31 @@ const PAD=["#ff5d8f","#3fd6e8","#ffd24a","#7fe39b"],NOTE=[392,494,587,784];
 
 /* ---------- the music: made from tones while you are inside; the clock of the room drives it ---------- */
 function music(A,dt){const h=A.ha;if(h.song<0)return;const s=SONGS[h.song];h.t+=dt;const k=Math.floor(h.t/s.step);if(k===h.beat)return;h.beat=k;const n=s.tune[k%s.tune.length];if(n)tone(n,s.step*0.9,"triangle",0.07);if(k%4===0)tone(130,0.12,"sine",0.2,45);if(k%4===2){try{GPA.noise(0.06,0.06,5000);}catch(e){}}h.notes++;}
-function setSong(A,i){const h=A.ha;h.song=i;h.t=0;h.beat=-1;if(i>=0){R.wake();RWUI.toast(A.S,"Now playing: "+SONGS[i].name);}else h.dance=0;A.actK="";}
+function setSong(A,i){const h=A.ha;h.song=i;h.t=0;h.beat=-1;if(i>=0){R.wake();RWUI.toast(A.S,"Now playing: "+SONGS[i].name);}else stopDance(A);A.actK="";}
+
+/* ---------- the dance: four moves, two bars each, set bone by bone in the body's own frame (y = up, z = the way he faces, +x = his left) ---------- */
+const BONE={lu:7,lf:8,ru:11,rf:12,lt:14,ls:15,lfo:16,rt:18,rs:19,rfo:20};
+const MOVES=[
+ /* raise the roof: both hands push up, knees bounce */
+ (u,w,b)=>({lu:[0.62,0.45+0.45*b,0.25],lf:[0.1-0.2*b,0.75+0.25*b,0.4-0.2*b],ru:[-0.62,0.45+0.45*b,0.25],rf:[-0.1+0.2*b,0.75+0.25*b,0.4-0.2*b],
+   lt:[0.16,-1,0.34*b],ls:[0.08,-1,-0.42*b],rt:[-0.16,-1,0.34*b],rs:[-0.08,-1,-0.42*b]}),
+ /* side steps: one arm flies up and out while the other drops, and that leg steps wide */
+ (u,w,b)=>{const L=Math.max(0,w),R=Math.max(0,-w);return{lu:[0.75,-0.55+1.4*L,0.2],lf:[0.55+0.3*L,-0.45+1.35*L,0.55-0.35*L],ru:[-0.75,-0.55+1.4*R,0.2],rf:[-0.55-0.3*R,-0.45+1.35*R,0.55-0.35*R],
+   lt:[0.1+0.42*L,-1,0.1*R],ls:[0.06+0.34*L,-1,-0.3*R],rt:[-0.1-0.42*R,-1,0.1*L],rs:[-0.06-0.34*R,-1,-0.3*L]};},
+ /* kicks: one leg kicks forward, arms pump across */
+ (u,w,b)=>{const L=Math.max(0,w),R=Math.max(0,-w);return{lu:[0.45,-0.65,-0.55*w],lf:[0.15,0.25+0.4*R,0.95],ru:[-0.45,-0.65,0.55*w],rf:[-0.15,0.25+0.4*L,0.95],
+   lt:[0.1,-1+0.45*L,0.95*L],ls:[0.08,-1+0.35*L,0.6*L-0.25*R],rt:[-0.1,-1+0.45*R,0.95*R],rs:[-0.08,-1+0.35*R,0.6*R-0.25*L]};},
+ /* star points: one hand up to the corner, the other on the hip, then swap; hips swing */
+ (u,w,b)=>{const up=[0.6,0.8,0.15],up2=[0.6,0.8,0.15],hip=[0.8,-0.55,-0.15],hip2=[-0.7,-0.6,0.3],k=Math.max(0,Math.min(1,0.5+w*1.6)),mix=(a,c,t)=>a.map((v,i)=>v+(c[i]-v)*t),M=a=>[-a[0],a[1],a[2]];
+   return{lu:mix(hip,up,k),lf:mix(hip2,up2,k),ru:M(mix(up,hip,k)),rf:M(mix(up2,hip2,k)),lt:[0.14+0.12*w,-1,0.3*b*(1-k)],ls:[0.08+0.08*w,-1,-0.36*b*(1-k)],rt:[-0.14+0.12*w,-1,0.3*b*k],rs:[-0.08+0.08*w,-1,-0.36*b*k]};}];
+/* the hips stay as high as the straighter leg reaches, so his feet stay on the floor */
+const drop=(t,s)=>{const v=a=>-a[1]/Math.hypot(a[0],a[1],a[2]);return(v(t)*0.52+v(s)*0.48);};
+function dancePose(A,beat){const i=Math.floor(beat/8)%MOVES.length,w=Math.sin(beat*Math.PI),b=Math.abs(Math.sin(beat*Math.PI)),o=MOVES[i](beat,w,b),k=Math.min(1,(beat%8)/0.6);
+ if(k<1&&beat>=8){const q=MOVES[(i+MOVES.length-1)%MOVES.length](beat,w,b);for(const n in o)o[n]=o[n].map((v,j)=>q[n][j]+(v-q[n][j])*k);}
+ o.lfo=[0.05,-0.62,0.78];o.rfo=[-0.05,-0.62,0.78];const aim={};for(const n in o){const v=o[n],l=Math.hypot(v[0],v[1],v[2])||1;aim[BONE[n]]=[v[0]/l,v[1]/l,v[2]/l];}
+ const P2=window.RWP,m=P2&&P2.A&&P2.A.by[P2.ME],leg=m&&m.m?m.m.leg:m&&m.leg||0.9;
+ return{pitch:0.04*b,roll:0.09*w*(i===3?1.6:1),head:0.1*w,aim,shadow:1,y:A.oy+leg*Math.max(drop(o.lt,o.ls),drop(o.rt,o.rs))+0.06+(i===1?0.03*b:0)};}
+const stopDance=A=>{const h=A.ha,w=A.walk;h.dance=0;if(h.posed){h.posed=0;w.hm=null;w.gy=A.oy;}A.actK="";};
 
 /* ---------- the two games, played on a sheet ---------- */
 function game(A,title,sub,run){R.sheet(A,title,()=>'<p class="sub">'+sub+'</p><canvas class="kh-c" width="640" height="560" style="width:100%;max-height:52vh;object-fit:contain;border-radius:16px;touch-action:none;display:block;background:#0d0e1f"></canvas><div class="in-row" style="margin-top:12px"><button data-go>Start</button></div>',
@@ -48,16 +72,17 @@ D.in_hall={enter(A){const h=A.ha={song:-1,t:0,beat:-1,notes:0,dance:0,games:0,li
   const f=Math.floor(A.t*8);if(f!==h.drawn){h.drawn=f;const i=f%3;screen(h.screens[i],i,A.t);}
   const b=A.spots.barista;R.fig(A,"juice",9,b[0],b[1],-Math.PI/2);const d=A.spots.dj;R.fig(A,"dj",3,d[0],d[1],0,{wave:h.song>=0});if(A.fake&&A.fake.fk){const F=A.fake.fk.fig;if(F.length)F[F.length-1].y=A.oy+(A.spots.djy||0);}
   A.spots.dancers.forEach((p,i)=>{const on=h.song>=0,s=on?SONGS[h.song].step:1,a=h.t*Math.PI/s/2+i*1.7;R.fig(A,"dancer"+i,i*2+1,p[0]+(on?Math.sin(a*0.5)*0.22:0),p[1],on?Math.sin(a*0.35+i)*1.2+(i%2?Math.PI:0):Math.atan2(-p[0],2-p[1]),{wave:on&&(Math.floor(h.t/2)+i)%2===0});});
-  if(h.dance){const w=A.walk,[px,pz]=R.here(A);const onFloor=Math.abs(px)<2.7&&Math.abs(pz+0.4)<2.8;const inp=RWUI.walkInput(A.S);if(!onFloor||h.song<0||Math.hypot(inp.mx||0,inp.mz||0)>0.1){h.dance=0;w.gy=A.oy;A.actK="";}else{const s=SONGS[h.song].step,a=h.t*Math.PI/(s*2);w.yaw=Math.sin(a*0.5)*1.4;w.gy=A.oy+Math.abs(Math.sin(a))*0.09;w.turn=Math.sin(a)*0.4;}}},
+  if(h.dance){const w=A.walk,[px,pz]=R.here(A);const onFloor=Math.abs(px)<2.7&&Math.abs(pz+0.4)<2.8;const inp=RWUI.walkInput(A.S);if(!onFloor||h.song<0||Math.hypot(inp.mx||0,inp.mz||0)>0.1)stopDance(A);else{const beat=h.t/(SONGS[h.song].step*2);w.yaw=A.S.cy+Math.PI+Math.sin(beat*Math.PI/4)*0.45;   /* he turns to face you */
+   w.hm=dancePose(A,beat);w.gy=A.oy;h.posed=1;}}else if(h.posed)stopDance(A);},
  acts(A){const h=A.ha,L=[],[px,pz]=R.here(A),c=A.spots.counter;
   if(A.sit){R.orderActs(A,h,"juice","Juice Bar",L,true);L.push({k:"stand",t:"Stand up",i:IC.out,f:()=>{H.stand(A);R.serve(A);}});return L;}
   const cab=A.spots.cabs.findIndex(p=>Math.hypot(px-(p[0]+0.6),pz-p[2])<1.15);
   if(cab===0)L.push({k:"catch",t:"Play Star Catch",i:IC.play,hot:1,f:()=>catchGame(A)});else if(cab===1)L.push({k:"echo",t:"Play Echo Lights",i:IC.play,hot:1,f:()=>echoGame(A)});else if(cab===2)L.push({k:"juke",t:h.song<0?"Play music":"Next song",i:IC.note,hot:1,f:()=>setSong(A,(h.song+1)%SONGS.length)});
   const floor=Math.abs(px)<2.7&&Math.abs(pz+0.4)<2.8,stage=pz<-3.6&&Math.abs(px)<3.6;
   if(stage||floor){L.push({k:"music",t:h.song<0?"Start the music":"Change song",i:IC.note,hot:h.song<0,f:()=>setSong(A,(h.song+1)%SONGS.length)});if(h.song>=0)L.push({k:"quiet",t:"Stop the music",i:IC.stop,f:()=>setSong(A,-1)});}
-  if(floor)L.push({k:"dance",t:h.dance?"Stop dancing":"Dance",i:IC.people,hot:!h.dance,f:()=>{if(h.dance){h.dance=0;A.walk.gy=A.oy;return;}if(h.song<0)setSong(A,0);h.dance=1;}});
+  if(floor)L.push({k:"dance",t:h.dance?"Stop dancing":"Dance",i:IC.people,hot:!h.dance,f:()=>{if(h.dance){stopDance(A);return;}if(h.song<0)setSong(A,0);h.dance=1;}});
   if(Math.hypot(px-c[0],pz-c[1])<2){R.orderActs(A,h,"juice","Juice Bar",L,true);const i=R.seatAt(A,A.spots.seats);if(i>=0){const s=A.spots.seats[i];L.push({k:"sit",t:"Sit at the bar",i:IC.sit,f:()=>{H.sit(A,s[0],s[1],s[2],s[3]);R.serve(A);}});}}
   const g=I.guardAct(A);if(g)L.push(g);return L;},
- leave(A){H.stand(A);R.dropTreat(A,A.ha.mesh);A.ha.mesh=null;A.ha.song=-1;},
+ leave(A){stopDance(A);H.stand(A);R.dropTreat(A,A.ha.mesh);A.ha.mesh=null;A.ha.song=-1;},
  info:A=>({song:A.ha.song,notes:A.ha.notes,dance:A.ha.dance,games:A.ha.games,live:A.ha.live,order:A.ha.order&&A.ha.order.id,sips:A.ha.order?A.ha.order.sips:0,best:Object.assign({},A.S.rin.hi),seq:A.ha.seq||null})};
 })();
