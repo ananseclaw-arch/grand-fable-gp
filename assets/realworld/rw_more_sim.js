@@ -111,7 +111,7 @@ function wallet(raw,cfg,had){const o=raw&&typeof raw==="object"&&!Array.isArray(
   return w;}
 function payFor(cfg,type,stars,first){const b=(cfg.pay||{})[type]||cfg.pay&&cfg.pay.other||0;return Math.max(0,Math.round(b+(cfg.star||0)*clamp((stars||1)-1,0,2)));}
 function earn(w,n){n=int(n,0,100000,0);w.c=Math.min(MAX,w.c+n);w.t=Math.min(MAX,w.t+n);return n;}
-const priceOf=(cfg,kind,id)=>{const v=kind==="paint"?((cfg.paints||[]).find(q=>q.id===id)||{}).cost:(cfg[kind]||{})[id];return typeof v==="number"&&v>=0?Math.floor(v):null;};
+const priceOf=(cfg,kind,id)=>{const v=kind==="paint"?((cfg.paints||[]).find(q=>q.id===id)||{}).cost:(cfg[kind]||{})[id];return typeof v==="number"&&v>=0?Math.floor(cfg.off&&kind!=="paint"?v*(1-cfg.off):v):null;};   // cfg.off: a character who gets things cheaper (rw_hero.js)
 const LIST={ride:"own",home:"f",paint:"p"};
 /* returns "ok", "have", "short" (not enough) or "no" (not for sale); the wallet changes only on "ok" */
 function buy(w,cfg,kind,id){const l=LIST[kind],c=priceOf(cfg,kind,id);if(!l||c==null)return"no";if(w[l].includes(id))return"have";if(w.c<c)return"short";w.c-=c;w[l].push(id);return"ok";}

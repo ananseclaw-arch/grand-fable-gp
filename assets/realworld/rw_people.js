@@ -21,7 +21,7 @@ P.load=function(){if(P._p)return P._p;P.state="load";P.t0=performance.now();cons
    .catch(e=>{console.warn("people",e);P.state="fail";P._p=null;P.err=String(e);return false;});};
 function person(m,tex,bin){const o={id:m.id,sex:m.sex,h:m.h,leg:m.leg,tex,off:new Float32Array(m.off.flat()),bp:new Float32Array(m.bp.flat()),bi:new Float32Array(m.bq.flat()),geo:[]};for(let i=0;i<NB;i++)for(let k=0;k<3;k++)o.bi[i*4+k]*=-1;   // inverse of the rest turn
   o.sole=m.sole.map(v=>new Float32Array(v));o.L1=Math.hypot(...m.off[15]);o.L2=Math.hypot(...m.off[16]);o.raw=m.lod;return o;}
-function geoOf(m,l,cap){const T=THREE,k=m.raw[l],b=P.A.bin,g=new T.BufferGeometry(),p4=new Int16Array(b,k.p,k.n*4),n4=new Int8Array(b,k.nr,k.n*4),p=new Float32Array(k.n*3),K=new Uint8Array(k.n*2),n=new Int8Array(k.n*4);
+function geoOf(m,l,cap){const T=THREE,k=m.raw[l],b=m.bin||P.A.bin,g=new T.BufferGeometry(),p4=new Int16Array(b,k.p,k.n*4),n4=new Int8Array(b,k.nr,k.n*4),p=new Float32Array(k.n*3),K=new Uint8Array(k.n*2),n=new Int8Array(k.n*4);
   for(let i=0;i<k.n;i++){for(let j=0;j<3;j++){p[i*3+j]=p4[i*4+j]/32767*2.2;n[i*4+j]=n4[i*4+j];}K[i*2]=p4[i*4+3]?255:0;K[i*2+1]=n4[i*4+3]>60?255:0;}
   g.setAttribute("position",new T.BufferAttribute(p,3));g.setAttribute("normal",new T.BufferAttribute(n,4,true));g.setAttribute("aUv",new T.BufferAttribute(new Uint16Array(b.slice(k.uv,k.uv+k.n*4)),2,true));g.setAttribute("aK",new T.BufferAttribute(K,2,true));
   g.setAttribute("aBi",new T.BufferAttribute(new Uint8Array(b.slice(k.bi,k.bi+k.n*4)),4));g.setAttribute("aBw",new T.BufferAttribute(new Uint8Array(b.slice(k.bw,k.bw+k.n*4)),4,true));g.setIndex(new T.BufferAttribute(new Uint16Array(b.slice(k.i,k.i+k.t*2)),1));
@@ -30,14 +30,18 @@ function geoOf(m,l,cap){const T=THREE,k=m.raw[l],b=P.A.bin,g=new T.BufferGeometr
 /* ---------- one scene's set of meshes ---------- */
 const VH="uniform highp sampler2D tBn;attribute vec4 aBi,aBw,aIn;attribute vec2 aUv,aK;varying vec2 vPu,vPk;varying vec3 vPt;vec4 sk0,sk1,sk2;\nvoid skin4(){sk0=sk1=sk2=vec4(0.0);int y=int(aIn.x+0.5);for(int k=0;k<4;k++){float w=aBw[k];if(w>0.0){int x=int(aBi[k]+0.5)*3;sk0+=w*texelFetch(tBn,ivec2(x,y),0);sk1+=w*texelFetch(tBn,ivec2(x+1,y),0);sk2+=w*texelFetch(tBn,ivec2(x+2,y),0);}}}\n",
  VB="{vec4 q=vec4(transformed,1.0);transformed=vec3(dot(sk0,q),dot(sk1,q),dot(sk2,q));}vPu=aUv;vPk=aK;vPt=aIn.yzw;";
-function build(S){const T=THREE,A=P.A,F={by:{},rows:[],an:new Map(),D:new T.Object3D(),fig:[],calls:0};S.fk=F;for(let i=ROWS-1;i>=0;i--)F.rows.push(i);
-  F.data=new Float32Array(NB*3*ROWS*4);F.tex=new T.DataTexture(F.data,NB*3,ROWS,T.RGBAFormat,T.FloatType);F.tex.internalFormat="RGBA32F";F.tex.minFilter=F.tex.magFilter=T.NearestFilter;F.tex.generateMipmaps=false;F.uBn={value:F.tex};
-  F.depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});F.depth.onBeforeCompile=s=>{s.uniforms.tBn=F.uBn;s.vertexShader=VH+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nskin4();"+VB);};F.depth.customProgramCacheKey=()=>"folkDepth";F.depth.userData.rwp=1;
-  for(const id in A.by){const m=A.by[id],cap=id===P.ME?1:5,mt=S.rstd({roughness:0.8,side:T.DoubleSide});
+/* one person's three meshes: made for everybody at the start, and again for you when you change your look (rw_hero.js) */
+function add(S,F,id){const T=THREE,m=P.A.by[id],cap=id===P.ME?1:5,mt=S.rstd({roughness:0.8,side:T.DoubleSide});
     const mat=RWR.wp(S,mt,{key:"folk",so:"0.3",u:{tBn:F.uBn,tPs:{value:m.tex}},vh:VH,vn:"skin4();objectNormal=vec3(dot(sk0.xyz,objectNormal),dot(sk1.xyz,objectNormal),dot(sk2.xyz,objectNormal));",vb:VB,
       ve:"vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);",fh:"uniform sampler2D tPs;varying vec2 vPu,vPk;varying vec3 vPt;",
       col:"{vec4 t=texture2D(tPs,vPu);if(vPk.x>0.5&&t.a<0.38)discard;diffuseColor.rgb=sL(t.rgb)*mix(vec3(1.0),vPt,vPk.y);}",rough:"roughnessFactor=mix(0.62,0.9,vPk.y);"});
     F.by[id]={m,mesh:[0,1,2].map(l=>{const q=new T.InstancedMesh(geoOf(m,l,cap),mat,cap);q.count=0;q.visible=false;q.frustumCulled=false;q.castShadow=!S.lo&&l<2;q.receiveShadow=!S.lo;q.customDepthMaterial=F.depth;S.scene.add(q);return q;})};}
+P.drop=function(S,id){const F=S&&S.fk,o=F&&F.by[id];if(!o)return;for(const q of o.mesh){S.scene.remove(q);q.geometry.dispose();}o.mesh[0].material.dispose();delete F.by[id];const an=F.an.get("me");if(an){F.rows.push(an.row);F.an.delete("me");}};
+P.add=function(S,id){if(S&&S.fk&&P.A.by[id]&&!S.fk.by[id])add(S,S.fk,id);};P.person=person;
+function build(S){const T=THREE,A=P.A,F={by:{},rows:[],an:new Map(),D:new T.Object3D(),fig:[],calls:0};S.fk=F;for(let i=ROWS-1;i>=0;i--)F.rows.push(i);
+  F.data=new Float32Array(NB*3*ROWS*4);F.tex=new T.DataTexture(F.data,NB*3,ROWS,T.RGBAFormat,T.FloatType);F.tex.internalFormat="RGBA32F";F.tex.minFilter=F.tex.magFilter=T.NearestFilter;F.tex.generateMipmaps=false;F.uBn={value:F.tex};
+  F.depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});F.depth.onBeforeCompile=s=>{s.uniforms.tBn=F.uBn;s.vertexShader=VH+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nskin4();"+VB);};F.depth.customProgramCacheKey=()=>"folkDepth";F.depth.userData.rwp=1;
+  for(const id in A.by)add(S,F,id);
   F.blob=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:S.shared.blob,color:0,transparent:true,opacity:0.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),ROWS);F.blob.material.userData.lin=1;F.blob.count=0;F.blob.frustumCulled=false;S.scene.add(F.blob);
   const pg=new T.BoxGeometry(0.148,0.009,0.072),pm=S.rstd({color:0x0b0c0e,roughness:0.25});F.phone=new T.InstancedMesh(pg,RWR.wp(S,pm,{key:"folkPhone"}),ROWS);F.phone.count=0;F.phone.frustumCulled=false;S.scene.add(F.phone);
   S.PD.avail=A.peds;for(const p of S.PD.list)if(!A.peds.includes(p.m))p.gone=1;return F;}
@@ -67,6 +71,7 @@ function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an
   if(lw>0.001){const wk=clipOf(an,an.st),rn=clipOf(an,"run"),sp=m.sex==="m"?P.A.clip.msprint:null,vW=wk.stride/wk.n*wk.fps,vR=rn.stride/rn.n*rn.fps,wr=ss((an.V-1.85)/0.75),ws=sp?ss((an.V-3.0)/2.2):0;
     const nS=(wk.stride*(1-wr)+rn.stride*wr)*(1-ws)+(sp?sp.stride*ws:0),nV=(vW*(1-wr)+vR*wr)*(1-ws)+(sp?5.91*ws:0),k=K/wk.leg*sz;adj=clamp(Math.pow(Math.max(an.V,0.15)/(nV*k),0.5),0.55,1.3);
     an.ph=(an.ph+(o.back?-1:1)*v*dt/(nS*k*adj))%1;if(an.ph<0)an.ph+=1;const L=sample(wk,an.ph*wk.n/wk.fps,PC,K/wk.leg);if(wr>0)mix(L,sample(rn,an.ph*rn.n/rn.fps,PD2,K/rn.leg),wr);if(ws>0)mix(L,sample(sp,an.ph*sp.n/sp.fps,PD2,K/sp.leg),ws);mix(B,L,lw);con=(ws>0.5?sp:wr>0.5?rn:wk).con;}
+  if(o.hail){const c=clipOf(an,"wave"),L=c.n/c.fps;mix(B,sample(c,an.t%L,PD2,1),0.9*o.hail,10,14);}   // one arm says "a little room, please" while the legs walk on
   const se=ss(o.sit||0);if(se>0){const sc=clipOf(an,an.id==="idleA"?"sit":"sitB"),Q=sample(sc,an.t,PC,K/sc.leg);if(o.act==="text")mix(Q,sample(clipOf(an,"text"),an.t,PD2,1),1,1,14);mix(B,Q,se);}
   // forward kinematics in the person's own frame
   an.hy+=(clamp(o.look||0,-1.1,1.1)-an.hy)*Math.min(1,dt*4);const PAR=P.A.ix.par,q=B.q;
@@ -126,6 +131,7 @@ P.frame=function(S,dt){if(!P.ready(S)||!S.PD.folk)return;const T=THREE,F=S.fk||b
     let lk=0;if(p.st==="wait")lk=Math.sin(S.t*0.9+p.id)*0.9;else if(w&&p.act!=="text"){const dx=w.x-p.x,dz=w.z-p.z,d=Math.hypot(dx,dz);if(d<4.5){const a=wrap(Math.atan2(dx,dz)-p.yaw);if(Math.abs(a)<1.5)lk=a*0.8;}}o.look=lk;draw(S,an,o,dt);}
   if(w&&P.A.by[P.ME]&&!(S.mo&&S.mo.hide)){const an=use("me",P.ME,0.3,1),o=an.o||(an.o={me:1});const mv=w._x==null?0:Math.hypot(w.x-w._x,w.z-w._z)/Math.max(dt,1e-3);w._x=w.x;w._z=w.z;an.mv=(an.mv||0)+((dt>0?Math.min(mv,7):0)-(an.mv||0))*Math.min(1,dt*14);o.x=w.x;o.z=w.z;o.yaw=w.yaw;o.lie=w.lie||0;o.v=dt>0&&!w.lie?Math.min(mv,7):0;o.act="idle";o.look=clamp((w.turn||0)*2.2,-0.7,0.7);an.st="walkA";draw(S,an,o,dt);}
   for(const f of F.fig){const an=use(f.k,P.WHO[f.who]||"m15",(f.x*0.37+f.z*0.11)%1,f.who==="kofi"?0.94:1);if(!an)continue;const o=an.o||(an.o={});o.x=f.x;o.z=f.z;o.yaw=f.face;o.v=0;if(an.rest){an.rest-=dt;if(an.rest<=0)an.rest=0;}o.act=f.wave&&!an.rest?"wave":"idle";o.look=0;o.gy=f.y;draw(S,an,o,dt);}F.fig.length=0;
+  if(P.more)P.more(S,dt,use,draw);   // people somebody else looks after (rw_guard.js)
   for(const[k,an]of F.an)if(an.use!==F.n){F.rows.push(an.row);F.an.delete(k);}
   F.tex.needsUpdate=true;let c=0;for(const id in F.by)for(const q of F.by[id].mesh){q.visible=q.count>0;if(q.count){c++;q.instanceMatrix.needsUpdate=true;q.geometry.attributes.aIn.needsUpdate=true;}}
   F.blob.visible=F.blob.count>0;F.blob.instanceMatrix.needsUpdate=true;F.phone.visible=F.phone.count>0;F.phone.instanceMatrix.needsUpdate=true;F.calls=c;F.ms=(F.ms||0)*0.95+(performance.now()-t0)*0.05;};

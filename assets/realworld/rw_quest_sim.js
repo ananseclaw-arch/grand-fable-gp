@@ -17,7 +17,7 @@ const BY={};TASKS.forEach(t=>{BY[t.id]=t;});
 const DRIVER=/*PAR*/{taxi1:62,taxi2:106,taxi3:138,taxi4:191,del1:70,del2:97,del3:181,del4:228,res1:154,res2:55,res3:151,pup1:197,pup2:154,pup3:230,park1:54,park2:37,park3:36,tt1:53,tt2:62,tt3:310}/*PAR*/;
 /* the same driver at town speed (job 1224-0949, tools/tasks_all.sh): only the tasks that take longer there. Q.real picks the clock */
 const DRIVER_TOWN={taxi2:115,taxi4:210,del2:114,del4:238,res3:194,pup1:207,pup2:182,park1:55,park3:37,tt1:62,tt2:66,tt3:331},secs=(id,real)=>real&&DRIVER_TOWN[id]||DRIVER[id];
-const parOf=(id,real)=>DRIVER[id]?Math.round(secs(id,real)*1.6):120,limitOf=(id,real)=>DRIVER[id]?Math.round(secs(id,real)*3):1e9;
+const parOf=(id,real)=>BY[id]&&BY[id].par?BY[id].par:DRIVER[id]?Math.round(secs(id,real)*1.6):120,limitOf=(id,real)=>DRIVER[id]?Math.round(secs(id,real)*3):1e9;
 
 /* ---------- explore ---------- */
 const RAMPS=[{id:"r1",name:"Stadium jump",x:1262,z:-330,yaw:0},{id:"r2",name:"Harbour jump",x:170,z:752,yaw:Math.PI/2},{id:"r3",name:"Park jump",x:110,z:-800,yaw:0}];
@@ -54,14 +54,16 @@ function world(W){const q=W.q={used:[],marks:{},bays:{},ramps:[],stars:[],places
   if(ON.explore){q.ramps=RAMPS.map(D=>makeRamp(W,D));W.ramps=q.ramps;}
   for(const id in BAYS)q.bays[id]=makeBay(W,id);
   const put=(p,why)=>{if(!p)throw new Error("no kerb for "+why);q.used.push([p.x,p.z]);return p;};
-  for(const t of TASKS){const m=q.marks[t.id]={id:t.id,type:t.type,p:null,st:[]};const same=Object.values(q.marks).find(o=>o.p&&BY[o.id].from[0]===t.from[0]&&BY[o.id].from[1]===t.from[1]);
+  const mark=t=>{const m=q.marks[t.id]={id:t.id,type:t.type,p:null,st:[]};const same=Object.values(q.marks).find(o=>o.p&&BY[o.id].from[0]===t.from[0]&&BY[o.id].from[1]===t.from[1]);
     m.p=same?same.p:put(kerb(W,t.from[0],t.from[1],t.from[2]),t.id);
     t.stages.forEach((s,i)=>{let g=null;
       if(s.k==="stop"){const old=s.kofi?m.p:Object.values(q.goals).find(o=>o.key===s.at.join());g=old?old.p||old:put(kerb(W,s.at[0],s.at[1],s.at[2]),t.id+i);if(!s.kofi)q.goals[t.id+i]={key:s.at.join(),p:g};g={x:g.x,z:g.z,yaw:g.yaw,fx:g.fx,fz:g.fz,face:g.face,r:8};}
       else if(s.k==="find")g={x:s.at[0],z:s.at[1],r:s.r,spots:s.spots.map(h=>put(kerb(W,h[0],h[1],null,{reach:1}),t.id+" pet"))};
       else if(s.k==="park")g=q.bays[s.bay];
+      else if(s.k==="act")g={x:m.p.x,z:m.p.z,yaw:m.p.yaw,fx:m.p.fx,fz:m.p.fz,face:m.p.face,r:14};   // something to do by hand, at the place where the task starts
       else g=gate(W,s);
-      m.st.push(g);});}
+      m.st.push(g);});};
+  for(const t of TASKS)if(!t.hero)mark(t);
   q.boards=[["pizza",q.marks.del1.p],["clinic",q.marks.res1.st[0]],["vet",q.marks.res2.st[0]]].map(([id,g])=>board(W,id,g)).filter(Boolean);
   q.chap=CHAPTERS.map(c=>{const o=Object.values(q.goals).find(g=>g.key===c.goal.slice(0,2).join());const p=o?o.p:put(kerb(W,c.goal[0],c.goal[1]),"chapter "+c.n);return{x:p.x,z:p.z,yaw:p.yaw,fx:p.fx,fz:p.fz,face:p.face,r:8};});
   if(ON.explore){STARS.forEach((h,i)=>{q.stars.push(Object.assign({i},star(W,h)));});STAR_AIR.forEach(id=>{const r=q.ramps.find(o=>o.id===id);q.stars.push({i:q.stars.length,x:r.x+r.sx*(r.len+10),z:r.z+r.cz*(r.len+10),y:3.1,air:id,d:R.districtAt(W.M,r.x,r.z).id});});
@@ -69,6 +71,7 @@ function world(W){const q=W.q={used:[],marks:{},bays:{},ramps:[],stars:[],places
     const seen=new Set();for(const p of W.M.pois){if(p.kind==="landmark"&&seen.has(p.name))continue;seen.add(p.name);add(p.id,p.name,p.x,p.z);}
     for(const Y of W.svc)add(Y.id,Y.name+(/2$/.test(Y.id)?" 2":""),Y.x,Y.z);
     const g=id=>q.marks[id];add("clinic","Fable City Clinic",g("res1").st[0].x,g("res1").st[0].z);add("vet","Animal Clinic",g("res2").st[0].x,g("res2").st[0].z);add("pizza","Kora Pizza",g("del1").p.x,g("del1").p.z);for(const r of q.ramps)add(r.id,r.name,r.x,r.z);}
+  for(const t of TASKS)if(t.hero)mark(t);   // the goals of the characters come last, so everything above stands where it always stood
   return q;}
 /* a signboard on two posts behind the waiting place, turned a little towards the cars that arrive */
 function board(W,id,g){const l=Math.hypot(g.fx-g.x,g.fz-g.z),ax=(g.fx-g.x)/l,az=(g.fz-g.z)/l,dx=Math.sin(g.yaw),dz=Math.cos(g.yaw);for(const o of[2.8,3.6,2.2,4.6])for(const a of[4,-4,5.5,-5.5,7.5,-7.5,9.5,11,0]){const x=g.fx+ax*o+dx*a,z=g.fz+az*o+dz*a;if(!free(W,x,z,2.2)||R.surfaceAt(W,x,z)==="road")continue;const yaw=Math.atan2(-ax*0.8-dx*0.6,-az*0.8-dz*0.6);W.addBox(x,z,2.1,0.14,yaw,"lm");return{id,x,z,yaw};}return null;}
@@ -110,21 +113,23 @@ function load(raw){const o=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{
   if(have.has(o.plate))P.plate=o.plate;return P;}
 const dump=Q=>JSON.parse(JSON.stringify(Q.prog));
 const starCount=P=>{let n=0;for(const c of P.stars)if(c==="1")n++;return n;};
-const met=(P,n)=>(n.ch==null||P.ch>=n.ch)&&(n.st==null||starCount(P)>=n.st)&&(n.gd==null||P.gd>=n.gd)&&(n.pl==null||P.places.length>=n.pl);
+const met=(P,n)=>(n.ch==null||P.ch>=n.ch)&&(n.st==null||starCount(P)>=n.st)&&(n.gd==null||P.gd>=n.gd)&&(n.pl==null||P.places.length>=n.pl)&&(n.h==null||P.done[n.h]>=1);
 function unlocked(P){const s=new Set();for(const r of REWARDS)if(met(P,r.need))s.add(r.id);return s;}
-function stickers(P){const o=[];for(const t of TASKS)o.push({id:t.id,name:t.name,type:t.type,on:!!P.done[t.id]});for(const c of CHAPTERS)o.push({id:"c"+c.n,name:c.title,type:"chapter",on:P.ch>=c.n});for(const m of MILES)o.push({id:m.id,name:m.name,type:m.need.gd?"driver":m.need.pl?"place":"star",on:met(P,m.need)});return o;}
+function stickers(P){const o=[];for(const t of TASKS)if(!t.hero)o.push({id:t.id,name:t.name,type:t.type,on:!!P.done[t.id]});for(const c of CHAPTERS)o.push({id:"c"+c.n,name:c.title,type:"chapter",on:P.ch>=c.n});for(const m of MILES)o.push({id:m.id,name:m.name,type:m.need.gd?"driver":m.need.pl?"place":"star",on:met(P,m.need)});return o;}
 
 /* ---------- running it ---------- */
 function init(W,saved){const Q={W,state:"free",cur:null,stage:0,t:0,count:0,smooth:1,touch:0,stopT:0,goal:null,sleep:null,slowN:0,tries:{},spot:null,ref:0,ev:[],prog:load(saved),block:0,lastV:0,over:0,bays:new Set(),near:null,cool:0};W.qev=[];Q.have=unlocked(Q.prog);return Q;}
 function chapter(Q){return Q.prog.ch<6?CHAPTERS[Q.prog.ch]:null;}
 /* what the story wants next: {k:"task",ids} | {k:"riddle"} | {k:"go"} | null */
 function next(Q){const c=ON.adv&&chapter(Q);if(!c)return null;const ids=c.tasks.filter(id=>!Q.prog.done[id]);if(ids.length)return{k:"task",ids,c};if(c.riddle&&!Q.prog.puz.includes(c.n))return{k:"riddle",c};return{k:"go",c};}
-function avail(Q){if(!ON.tasks)return[];if(!ON.adv)return TASKS.map(t=>t.id);const s=new Set(Object.keys(Q.prog.done));for(let i=0;i<=Q.prog.ch;i++)OPENS[i].forEach(id=>s.add(id));return TASKS.filter(t=>s.has(t.id)).map(t=>t.id);}
+/* the goals of a character (rw_hero_sim.js) are open one after the other, and only for the one who is played now: Q.hero={id,g} */
+const mine=(Q,t)=>!!Q.hero&&Q.hero.id===t.hero&&t.n<=Q.hero.g+1;
+function avail(Q){if(!ON.tasks)return[];if(!ON.adv)return TASKS.filter(t=>!t.hero||mine(Q,t)).map(t=>t.id);const s=new Set(Object.keys(Q.prog.done));for(let i=0;i<=Q.prog.ch;i++)OPENS[i].forEach(id=>s.add(id));return TASKS.filter(t=>t.hero?mine(Q,t):s.has(t.id)).map(t=>t.id);}
 /* one marker per place: when two tasks start at the same kerb, the story's one (then the undone one) is offered */
 function markers(Q){const n=next(Q),want=n&&n.k==="task"?n.ids:[],by=new Map();for(const id of avail(Q)){const p=Q.W.q.marks[id].p,o=by.get(p),rank=(want.includes(id)?4:0)+(Q.prog.done[id]?0:2);if(!o||rank>o.rank)by.set(p,{id,p,rank,type:BY[id].type,want:want.includes(id),done:Q.prog.done[id]||0});}return[...by.values()];}
 const say=(Q,k,o)=>{if(Q.ev.length<60)Q.ev.push(Object.assign({k},o));};
 const quiet=Q=>Q.state==="active"&&!!Q.cur&&(Q.cur.type==="trial"||Q.cur.type==="rescue");   // no speed or red-light notes here, and no driver stars either
-function begin(Q,id){Q.cur=BY[id];Q.state="active";Q.stage=-1;Q.t=0;Q.smooth=1;Q.touch=0;Q.over=0;Q.neat=1;Q.count=Q.cur.type==="trial"?3:0;Q.tries[id]=(Q.tries[id]||0)+1;for(const b of Object.values(Q.W.q.bays))b.cones.forEach(c=>{if(c.kd){const i=Q.W.knocked.indexOf(c);if(i>=0)Q.W.knocked.splice(i,1);c.kd=null;Q.W.knockV++;}});stageOn(Q);say(Q,"start",{id});}
+function begin(Q,id){Q.cur=BY[id];Q.state="active";Q.stage=-1;Q.t=0;Q.smooth=1;Q.touch=0;Q.over=0;Q.neat=1;Q.count=Q.cur.type==="trial"?3:0;Q.aS=0;Q.ready=false;Q.tries[id]=(Q.tries[id]||0)+1;for(const b of Object.values(Q.W.q.bays))b.cones.forEach(c=>{if(c.kd){const i=Q.W.knocked.indexOf(c);if(i>=0)Q.W.knocked.splice(i,1);c.kd=null;Q.W.knockV++;}});stageOn(Q);say(Q,"start",{id});}
 function stageOn(Q){Q.stage++;Q.stopT=0;Q.spot=null;Q.sLeft=0;const m=Q.W.q.marks[Q.cur.id],s=Q.cur.stages[Q.stage],g=m.st[Q.stage];Q.st=s;
   if(s.k==="find"){Q.goal=null;const n=(Q.tries[Q.cur.id]-1+(Q.prog.done[Q.cur.id]?1:0))%g.spots.length;Q.spot=g.spots[n];Q.R0=null;Q.ref=null;Q.shy=0;Q.sT=0;}else Q.goal=g;}
 function start(Q,id){if(!BY[id]||Q.state==="active"||!avail(Q).includes(id))return false;begin(Q,id);return true;}
@@ -135,9 +140,9 @@ function puzzle(Q,pick){const n=next(Q);if(!n||n.k!=="riddle")return false;if(pi
 function gains(Q){const now=unlocked(Q.prog),out=[];for(const r of REWARDS)if(now.has(r.id)&&!Q.have.has(r.id))out.push(r);Q.have=now;if(out.length)say(Q,"reward",{list:out});return out;}
 function drv(Q,why){if(!ON.driver)return;Q.prog.gd++;say(Q,"gdstar",{why});gains(Q);}
 function finish(Q){const c=Q.cur,id=c.id,par=parOf(id,Q.real);let st;
-  if(c.type==="parking")st=Math.max(1,(Q.neat>0.75?3:Q.neat>0.4?2:1)-(Q.touch?1:0));else if(c.type==="puppy")st=3-(Q.smooth<0.6?1:0);else if(c.type==="trial")st=Q.t<=par*0.8125?3:Q.t<=par*1.25?2:1;else st=(Q.smooth>=0.9?1:0)+(Q.t<=par?1:0)+1;
+  if(Q.aS)st=Q.aS;else if(c.type==="parking")st=Math.max(1,(Q.neat>0.75?3:Q.neat>0.4?2:1)-(Q.touch?1:0));else if(c.type==="puppy")st=3-(Q.smooth<0.6?1:0);else if(c.type==="trial")st=Q.t<=par*0.8125?3:Q.t<=par*1.25?2:1;else st=(Q.smooth>=0.9?1:0)+(Q.t<=par?1:0)+1;
   const first=!Q.prog.done[id];Q.prog.done[id]=Math.max(Q.prog.done[id]||0,st);Q.state="done";Q.goal=null;const n=next(Q);
-  say(Q,"finish",{id,stars:st,first,t:Q.t,smooth:Q.smooth,story:n&&n.k!=="task"&&first?n.k:null});if(Q.smooth>=0.9&&c.type!=="trial"&&Q.block<=0)drv(Q,"smooth");gains(Q);}
+  say(Q,"finish",{id,stars:st,first,t:Q.t,smooth:Q.smooth,story:n&&n.k!=="task"&&first?n.k:null});if(Q.smooth>=0.9&&!Q.aS&&c.type!=="trial"&&Q.block<=0)drv(Q,"smooth");gains(Q);}
 /* a pet or a waiting friend is only drawn when the car is slow or far: nobody is ever beside a fast car */
 function shown(car,x,z){const d=Math.hypot(car.x-x,car.z-z),m=Math.abs(car.v)*MPH;if(m>40)return d>26;if(m>4){const s=R.RW_CARS[car.id];return R.boxDist(car.x,car.z,car.yaw,s.len/2,s.w/2,x,z)>2.6;}return R.boxDist(car.x,car.z,car.yaw,2.4,1.05,x,z)>0.7;}
 function heat(Q,car){if(!Q.spot)return 0;return clamp(1-(Math.hypot(Q.spot.fx-car.x,Q.spot.fz-car.z)-8)/((Q.R0||200)),0,1);}
@@ -149,6 +154,7 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const kind=Q.real?47:40;/* slow enough
     else if(e.k==="washed"){P.wash++;}else if(!quiet(Q)&&Q.block<=0&&e.k==="goodstop")drv(Q,"red");else if(!quiet(Q)&&Q.block<=0&&e.k==="park"){const k=ctx.bay||Math.round(car.x)+","+Math.round(car.z);if(!Q.bays.has(k)){Q.bays.add(k);drv(Q,"park");}}}
   Q.block=Math.max(0,Q.block-dt);
   if(drive&&!quiet(Q)&&!bad&&Q.block<=0&&m>3&&(car.surf==="road"||car.surf==="deck")){Q.dm=(Q.dm||0)+Math.abs(car.v)*dt;if(Q.dm>=1){const k=Math.floor(Q.dm);Q.dm-=k;P.km+=k;if(P.km>=2000){P.km=0;drv(Q,"road");}}}
+  if(Q.state==="active"&&Q.st.k==="act"){const g=Q.goal,w=ctx.who||car,r=Math.min(Math.hypot(g.x-w.x,g.z-w.z),Math.hypot(g.fx-w.x,g.fz-w.z))<g.r&&(!drive||m<2.5);if(r!==Q.ready){Q.ready=r;if(r)say(Q,"ready",{act:Q.st.act});}}else Q.ready=false;
   if(!drive)return;
   // --- golden stars + places ---
   if(ON.explore){for(const s of q.stars)if(P.stars[s.i]!=="1"&&Math.abs(s.x-car.x)<4&&Math.abs(s.z-car.z)<4&&Math.hypot(s.x-car.x,s.z-car.z)<3.5&&(!s.air||car.air||car.y>1)){P.stars=P.stars.slice(0,s.i)+"1"+P.stars.slice(s.i+1);say(Q,"star",{i:s.i,n:starCount(P)});gains(Q);}
@@ -170,13 +176,17 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const kind=Q.real?47:40;/* slow enough
   if(s.k==="stop"){if(Math.hypot(g.x-car.x,g.z-car.z)<g.r&&m<2.5){Q.stopT+=dt;if(Q.stopT>0.8)ok=1;}else Q.stopT=0;}
   else if(s.k==="gate"){if(gateHit(g,car))ok=1;}
   else if(s.k==="park"){const f=bayFit(g,car);Q.fit=f;if(f.ok&&m<1){Q.stopT+=dt;if(Q.stopT>0.7){Q.neat=f.neat;ok=1;}}else Q.stopT=0;}
+  else if(s.k==="act"){}
   else{const d=Math.hypot(Q.spot.fx-car.x,Q.spot.fz-car.z);if(Q.R0==null){Q.R0=Math.max(260,d*1.8);Q.ref=d;}
-    Q.sT+=dt;if(Q.sT>HINT&&!Q.goal){Q.goal={x:Q.spot.x,z:Q.spot.z,yaw:Q.spot.yaw,r:8,hint:1};say(Q,"hint",{pet:s.pet});}   // after a while the pet calls out and the arrow comes back: nobody has to search for ever
+    Q.sT+=dt;if(Q.sT>(Q.hintT||HINT)&&!Q.goal){Q.goal={x:Q.spot.x,z:Q.spot.z,yaw:Q.spot.yaw,r:8,hint:1};say(Q,"hint",{pet:s.pet});}   // after a while the pet calls out and the arrow comes back: nobody has to search for ever
     const pr=Q.spot.hw+FIG+2.9;/* near enough from either side of the road */if(d<pr&&m<kind)ok=1;else if(d<pr+5&&m>=kind){if(!Q.shy){Q.shy=1;say(Q,"shy",{pet:s.pet});}}else if(d>40)Q.shy=0;
     if(!ok&&Math.abs(d-Q.ref)>14){say(Q,d<Q.ref?"warmer":"colder",{});Q.warm=d<Q.ref?1:-1;Q.ref=d;}}
-  if(ok){if(Q.stage+1<c.stages.length){const from=s,spot=Q.spot;stageOn(Q);say(Q,"stage",{n:Q.stage,did:from.k,got:from.got||null,pet:from.pet||null,x:spot?spot.fx:g.x,z:spot?spot.fz:g.z});}else finish(Q);}}
+  if(ok)goOn(Q);}
+function goOn(Q){const c=Q.cur,g=Q.W.q.marks[c.id].st[Q.stage];if(Q.stage+1<c.stages.length){const from=Q.st,spot=Q.spot;stageOn(Q);say(Q,"stage",{n:Q.stage,did:from.k,got:from.got||null,pet:from.pet||null,x:spot?spot.fx:g.x,z:spot?spot.fz:g.z});}else finish(Q);}
+/* the thing done by hand is over: score against need [1 star, 2 stars, 3 stars]. false = not enough yet, he may simply try again */
+function act(Q,score){if(Q.state!=="active"||Q.st.k!=="act"||!Q.ready)return false;const n=Q.st.need;if(!(score>=n[0]))return false;Q.aS=Math.max(Q.aS,score>=n[2]?3:score>=n[1]?2:1);Q.ready=false;goOn(Q);return true;}
 
 const HINT=100;
-const RWQ={v:1,HINT,ON,TASKS,BY,CHAPTERS,LAND,OPENS,RAMPS,STARS,REWARDS,MILES,BAYS,DRIVER,DRIVER_TOWN,FIG,world,path,load,dump,init,step,start,cancel,retry,close,puzzle,next,chapter,avail,markers,unlocked,stickers,starCount,heat,shown,bayFit,quiet,parOf,limitOf,clearLine};
+const RWQ={v:1,HINT,ON,TASKS,BY,CHAPTERS,LAND,OPENS,RAMPS,STARS,REWARDS,MILES,BAYS,DRIVER,DRIVER_TOWN,FIG,world,path,load,dump,init,step,act,start,cancel,retry,close,puzzle,next,chapter,avail,markers,unlocked,stickers,starCount,heat,shown,bayFit,quiet,parOf,limitOf,clearLine};
 G.RWQ=RWQ;if(typeof module!=="undefined")module.exports=RWQ;
 })(typeof window!=="undefined"?window:globalThis);

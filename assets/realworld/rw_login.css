@@ -1,0 +1,68 @@
+/* rw_login.css - the "who is playing?" screens (rw_login.js). Everything sits under .lg, nothing leaks into the city.
+   .lg-kid = the Learning Zone's own look (navy, stars, cream, Fredoka, vivid tiles). .lg-dark = the grown-up app: graphite, one amber, system type. */
+@font-face{font-family:"Fredoka";font-style:normal;font-weight:500 700;font-display:swap;src:url(../vendor/fonts/Fredoka.woff2) format("woff2")}
+.lg{position:fixed;inset:0;z-index:9000;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+ --bg:#101E39;--hi:#F4E7D6;--tx:#B9C8EA;--panel:rgba(5,27,51,.66);--pl:rgba(166,219,255,.2);--key:#fff;--keytx:#101E39;--keyln:#C9D7F2;--go:#FD5500;--gosh:#B23C00;--gotx:#fff;--sec:#fff;--sectx:#101E39;--secln:#C9D7F2;--link:#CFE0FF;
+ --head:"Fredoka",ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;--body:-apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;font-family:var(--body);color:var(--tx);background:var(--bg)}
+.lg-kid{background-image:radial-gradient(1.6px 1.6px at 22px 34px,rgba(244,231,214,.55) 60%,transparent 62%),radial-gradient(1.2px 1.2px at 130px 90px,rgba(185,200,234,.5) 60%,transparent 62%),radial-gradient(2px 2px at 180px 190px,rgba(120,150,210,.55) 60%,transparent 62%),radial-gradient(1.3px 1.3px at 70px 230px,rgba(244,231,214,.4) 60%,transparent 62%),radial-gradient(160% 70% at 50% 112%,#20395E 0 52%,transparent 52.4%),radial-gradient(120% 55% at 50% 0,#1A3263 0,rgba(16,30,57,0) 62%);background-size:230px 260px,230px 260px,230px 260px,230px 260px,100% 100%,100% 100%}
+.lg-dark{--bg:#0b0e14;--hi:#eef2f7;--tx:#a9b3c1;--panel:#141923;--pl:rgba(230,238,248,.09);--key:#1b2130;--keytx:#eef2f7;--keyln:rgba(230,238,248,.12);--go:#f2a649;--gosh:transparent;--gotx:#1a1206;--sec:#1b2130;--sectx:#eef2f7;--secln:rgba(230,238,248,.14);--link:#f2a649;--head:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.lg *{box-sizing:border-box}
+.lg-in{min-height:100%;padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));display:grid;gap:20px;align-content:center;justify-content:center}
+.lg h1{margin:0;font:700 40px/1.05 var(--head);color:var(--hi)}
+.lg-dark h1{font-weight:600;font-size:34px;letter-spacing:-.01em}
+.lg p{margin:8px 0 0;font-size:17px;line-height:1.4;color:var(--tx)}
+.lg button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+.lg button:focus-visible,.lg input:focus-visible{outline:3px solid #ffd166;outline-offset:3px}
+.lg-btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:12px 26px;border:0;border-radius:999px;background:var(--go);color:var(--gotx);box-shadow:0 5px 0 var(--gosh);font:700 20px/1.1 var(--head)!important}
+.lg-dark .lg-btn{border-radius:12px;font-weight:600!important;font-size:18px!important}
+.lg-btn.sec{background:var(--sec);color:var(--sectx);border:2px solid var(--secln);box-shadow:0 4px 0 var(--secln)}
+.lg-dark .lg-btn.sec{border-width:1px;box-shadow:none}
+.lg-btn:active{transform:translateY(3px)}.lg-btn:disabled{opacity:.45}
+.lg-link{min-height:52px;padding:8px 16px;border:0;background:none;color:var(--link);font-size:17px;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.lg-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+/* picker and new player: the city picture, then the name of the game and the list */
+.lg-two{grid-template-columns:minmax(0,560px)}
+.lg-scene{min-height:min(34vh,300px);border-radius:28px;background:url(../../open.webp) 50% 55%/cover #0b0e14;border:1px solid rgba(182,226,255,.28)}
+.lg-dark .lg-scene{border-radius:16px;border-color:var(--pl)}
+.lg-dock{margin-top:18px;padding:16px;border-radius:26px;background:var(--panel);border:1px solid var(--pl)}
+.lg-dark .lg-dock{border-radius:16px}
+.lg-dock h2,.lg-dock label{display:block;margin:0 0 14px;font:700 20px/1.2 var(--head);color:var(--hi);text-align:left}
+.lg-dark .lg-dock h2,.lg-dark .lg-dock label{font-weight:600;font-size:18px}
+.lg-tile{position:relative;display:flex;align-items:center;gap:16px;width:100%;min-height:92px;margin:0 0 12px;padding:16px 18px;border:1px solid rgba(255,255,255,.2);border-radius:24px;color:#fff;text-align:left;overflow:hidden;box-shadow:0 14px 30px rgba(0,0,0,.26);animation:lgRise .5s cubic-bezier(.34,1.4,.5,1) both}
+.lg-tile:before{content:"";position:absolute;top:-50%;left:-10%;width:75%;height:110%;background:radial-gradient(circle,rgba(255,255,255,.3),transparent 70%);pointer-events:none}
+.lg-tile:active{transform:scale(.98)}.lg-tile.gone{filter:grayscale(1);opacity:.7}
+.lg-av{flex:0 0 58px;height:58px;display:grid;place-items:center;border-radius:20px;background:rgba(255,255,255,.3);font-weight:900;font-size:28px;box-shadow:inset 0 1px 0 rgba(255,255,255,.55);text-shadow:0 2px 4px rgba(0,0,0,.2)}
+.lg-nm{min-width:0;flex:1}.lg-nm b{display:block;font-size:25px;font-weight:900;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 2px 6px rgba(0,0,0,.25)}.lg-nm i{display:block;margin-top:2px;font-style:normal;font-size:15px;font-weight:700;color:rgba(255,255,255,.92)}
+.lg-go{flex:0 0 42px;height:42px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.22)}.lg-go svg{width:26px;height:26px}
+.lg-dark .lg-tile{min-height:84px;border-radius:14px;box-shadow:none}.lg-dark .lg-tile:before{display:none}.lg-dark .lg-nm b{font-weight:600;font-size:22px}.lg-dark .lg-av{border-radius:12px;font-weight:600;flex-basis:52px;height:52px}
+.lg-note{font-size:16px!important}.lg-dock .lg-note{margin:4px 2px 0}
+.lg-safe{color:var(--hi)!important}
+.lg input{width:100%;height:60px;padding:0 18px;border:2px solid var(--keyln);border-radius:18px;background:var(--key);color:var(--keytx);font:600 22px/1 var(--body);-webkit-user-select:text;user-select:text}
+.lg-dark .lg input,.lg-dark input{border-width:1px;border-radius:12px}
+.lg-dock .lg-row{margin-top:18px;justify-content:flex-start}.lg-dock .lg-row .lg-btn{flex:1}
+/* code pad */
+.lg-pin{text-align:center;gap:18px}
+.lg-face{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 12px;border-radius:50%;color:#fff;font-size:30px;font-weight:900}
+.lg-box{display:flex;gap:12px;justify-content:center;margin-top:18px}
+.lg-box i,.lg-ans{width:54px;height:64px;display:grid;place-items:center;border:3px solid var(--keyln);border-radius:14px;background:var(--key);color:var(--keytx);font-style:normal;font-size:30px;font-weight:900}
+.lg-kid .lg-box i{background:#E9F0FC}
+.lg-ans{width:160px;margin:18px auto 0;font-variant-numeric:tabular-nums}
+.lg-pad{display:grid;grid-template-columns:repeat(3,76px);gap:12px;justify-content:center}
+.lg-pad button{height:64px;border:2px solid var(--keyln);border-radius:16px;background:var(--key);color:var(--keytx);font-size:26px;font-weight:800;box-shadow:0 3px 0 var(--keyln)}
+.lg-dark .lg-pad button{border-width:1px;border-radius:12px;font-weight:500;box-shadow:none}
+.lg-pad button.sm{font-size:16px}.lg-pad svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.lg-pad button:active{background:#2D5BA8;color:#fff}
+.lg #lgQ{color:var(--hi);font-weight:700}
+.lg-hold{position:relative;overflow:hidden;-webkit-touch-callout:none}.lg-hold span{position:relative}.lg-hold:before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.28);transform:scaleX(0);transform-origin:0 0}.lg-hold.on:before{transform:none;transition:transform 2s linear}
+.lg-one{text-align:center}.lg-card{max-width:440px;padding:28px 24px;border-radius:26px;background:var(--panel);border:1px solid var(--pl)}.lg-dark .lg-card{border-radius:16px}.lg-card .lg-btn{margin-top:20px}.lg-card .lg-row{margin-top:4px}
+.lg-toast{position:fixed;top:calc(24px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:92vw;padding:14px 26px;border-radius:999px;background:#2D5BA8;color:#fff;font-size:20px;font-weight:900;line-height:1.2;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:2;animation:lgPop .3s ease}
+.lg-dark .lg-toast{border-radius:12px;background:#273044;font-weight:600;font-size:17px}
+@keyframes lgRise{0%{opacity:0;transform:translateY(22px) scale(.96)}100%{opacity:1;transform:none}}
+@keyframes lgPop{0%{opacity:0;transform:translate(-50%,-12px)}100%{opacity:1;transform:translateX(-50%)}}
+@media(min-width:900px){.lg-two{grid-template-columns:minmax(300px,520px) minmax(340px,460px);gap:36px;align-items:center}.lg-scene{min-height:min(68vh,620px);border-radius:44px}.lg-dark .lg-scene{border-radius:20px}.lg h1{font-size:52px}.lg-dark h1{font-size:42px}.lg-pin h1,.lg-one h1{font-size:40px}}
+@media(max-width:480px){.lg h1{font-size:36px}.lg-dark h1{font-size:30px}.lg-two .lg-scene{min-height:26vh}.lg-pin{gap:14px}.lg-toast{width:max-content;font-size:17px;padding:12px 20px}}
+/* a phone on its side: text and boxes left, the pad right */
+@media(max-height:520px){.lg-in{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}.lg h1,.lg-dark h1{font-size:28px}
+ .lg-pin{grid-template-columns:minmax(260px,320px) auto;gap:10px 40px;align-items:center}.lg-pin .lg-l{grid-area:1/1}.lg-pin .lg-r{grid-area:1/2/3/3}.lg-pin .lg-b{grid-area:2/1}.lg-face{display:none}.lg-one .lg-face{display:none}.lg-box,.lg-ans{margin-top:12px}.lg-box i,.lg-ans{height:56px}.lg p{font-size:16px;margin-top:4px}
+ .lg-two{grid-template-columns:minmax(220px,300px) minmax(320px,440px);gap:24px;align-items:center}.lg-two .lg-scene{min-height:min(76vh,300px);border-radius:24px}.lg-dock{margin-top:10px;padding:12px}.lg-dock h2,.lg-dock label{margin-bottom:8px}.lg-tile{min-height:72px;padding:8px 14px;margin-bottom:8px}.lg-av{height:48px;flex-basis:48px}.lg-pin .lg-btn{padding:12px 18px}}
+@media(prefers-reduced-motion:reduce){.lg *,.lg-toast{animation-duration:.001s!important;transition-duration:.001s!important}.lg-hold.on:before{transition-duration:2s!important}}

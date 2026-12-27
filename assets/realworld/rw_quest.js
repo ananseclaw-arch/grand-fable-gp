@@ -44,9 +44,10 @@ function tbox(b,K,x,y0,z,hx,y1,hz,yaw,c,uvFront){const s=Math.sin(yaw),w=Math.co
  K.poly(b,[P(hx,y0,hz),P(hx,y0,-hz),P(hx,y1,-hz),P(hx,y1,hz)],N(1,0),c,[G,G,G,G]);K.poly(b,[P(-hx,y0,-hz),P(-hx,y0,hz),P(-hx,y1,hz),P(-hx,y1,-hz)],N(-1,0),c,[G,G,G,G]);K.poly(b,[P(-hx,y1,hz),P(hx,y1,hz),P(hx,y1,-hz),P(-hx,y1,-hz)],[0,1,0],c,[G,G,G,G]);}
 
 /* ---------- pictures for the road ---------- */
-const CELL={taxi:0,delivery:1,rescue:2,puppy:3,parking:4,trial:5,story:6,goal:7,chev:8,ring:9,box:10,heart:11,disc:12};
+const CELL={taxi:0,delivery:1,rescue:2,puppy:3,parking:4,trial:5,story:6,goal:7,chev:8,ring:9,box:10,heart:11,disc:12,hero:13},cellOf=k=>CELL[k]==null?CELL.hero:CELL[k];
 function glyphs(){const c=document.createElement("canvas");c.width=c.height=512;const x=c.getContext("2d"),at=n=>[(n%4)*128+64,(n>>2)*128+64];
  for(const k of["taxi","delivery","rescue","puppy","parking","trial","story","goal"]){const[a,b]=at(CELL[k]);V.paint2d(x,k,a,b,112);}
+ V.heroIcon=k=>{const[a,b]=at(CELL.hero);x.clearRect(a-64,b-64,128,128);V.paint2d(x,k,a,b,112);t.needsUpdate=true;};
  const on=(n,f)=>{const[a,b]=at(CELL[n]);x.save();x.translate(a,b);x.fillStyle=x.strokeStyle="#fff";x.lineJoin=x.lineCap="round";f();x.restore();};
  on("chev",()=>{x.beginPath();x.moveTo(-54,14);x.lineTo(0,-52);x.lineTo(54,14);x.lineTo(54,54);x.lineTo(0,-10);x.lineTo(-54,54);x.closePath();x.fill();});
  on("ring",()=>{x.lineWidth=9;x.beginPath();x.arc(0,0,48,0,TAU);x.stroke();x.globalAlpha=0.28;x.beginPath();x.arc(0,0,44,0,TAU);x.fill();});
@@ -134,7 +135,7 @@ V.left=S=>{const r=S.qv.route;if(!r)return 0;let s=0;for(let i=r.i;i<r.right.len
 
 /* ---------- each step of the rules / each frame of the picture ---------- */
 V.input=function(S,inp){const v=S.qv;if(!v)return;if(v.hold){inp.gas=0;inp.brake=S.car.v>0.4?1:0;inp.steer*=0.6;}else if(S.Q.state==="active"&&S.Q.count>0){inp.gas=0;inp.brake=S.car.v>0.4?1:0;}};
-V.step=function(S,dt){const Q=S.Q,c=S.car;if(!Q)return;RWQ.step(S.W,Q,c,dt,{drive:S.mode==="drive",bay:S.life&&S.life.parked?Math.round(S.life.parked.x)+","+Math.round(S.life.parked.z):null});
+V.step=function(S,dt){const Q=S.Q,c=S.car;if(!Q)return;RWQ.step(S.W,Q,c,dt,{drive:S.mode==="drive",who:S.mode==="walk"?S.walk:null,bay:S.life&&S.life.parked?Math.round(S.life.parked.x)+","+Math.round(S.life.parked.z):null});
  S.TR.yield=Q.state==="active"&&Q.cur.type==="rescue"&&S.mode==="drive"?{x:c.x,z:c.z,yaw:c.yaw}:null;};
 V.slow=function(S,dt){const v=S.qv;if(!v||S.rm||dt<=0)return dt;if(S.car.air){v.air+=dt;}else v.air=0;const want=S.car.air&&v.air<2.5?0.35:1;v.slow+=(want-v.slow)*Math.min(1,dt*(want<1?9:5));if(v.slow>0.985)v.slow=1;return dt*v.slow;};
 V.frame=function(S,dt){const Q=S.Q,v=S.qv,c=S.car,W=S.W;if(!Q)return;v.t+=dt;
@@ -145,7 +146,7 @@ V.frame=function(S,dt){const Q=S.Q,v=S.qv,c=S.car,W=S.W;if(!Q)return;v.t+=dt;
  // markers where a task starts
  const figs=v.figs;figs.length=0;const pulse=S.rm?1:1+0.06*Math.sin(v.t*3);
  if(Q.state==="free"||Q.state==="offer"){if(!v.marks||S.frame%30===0)v.marks=RWQ.markers(Q);for(const m of v.marks){const d=Math.hypot(m.p.x-me.x,m.p.z-me.z);if(d>far*1.5)continue;const y=m.y==null?(m.y=RWS.heightAt(W,m.p.x,m.p.z)):m.y,col=m.want?ORG:WHT,fy=m.fy==null?(m.fy=liftOf(S,m.p.fx,m.p.fz)):m.fy;
-   v.flat.add(m.p.x,y+0.05,m.p.z,m.p.yaw,2.6*pulse,2.6*pulse,CELL.ring,0,col[0],col[1],col[2],m.done?0.5:0.95);v.up.add(m.p.fx,fy+3.2+bob*0.12,m.p.fz,0.78,1,1,m.want?CELL.story:CELL[m.type],0,1,1,1,1);if(m.want)v.up.add(m.p.fx,fy+4.9+bob*0.12,m.p.fz,0.55,1,1,CELL[m.type],0,1,1,1,1);
+   v.flat.add(m.p.x,y+0.05,m.p.z,m.p.yaw,2.6*pulse,2.6*pulse,CELL.ring,0,col[0],col[1],col[2],m.done?0.5:0.95);v.up.add(m.p.fx,fy+3.2+bob*0.12,m.p.fz,0.78,1,1,m.want?CELL.story:cellOf(m.type),0,1,1,1,1);if(m.want)v.up.add(m.p.fx,fy+4.9+bob*0.12,m.p.fz,0.55,1,1,cellOf(m.type),0,1,1,1,1);
    if(d<150)figs.push({who:RWQ.BY[m.id].who,x:m.p.fx,z:m.p.fz,face:m.p.face,y:fy,wave:1});}}
  // the goal of the job (or of the story)
  const w=v.way,g=w&&w.g;v.beam.visible=false;

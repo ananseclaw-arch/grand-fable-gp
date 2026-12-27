@@ -73,7 +73,7 @@ F.step=function(PD,W,dt,ctx){ctx=ctx||{};const car=ctx.car,cx=ctx.cx,cz=ctx.cz,w
     if(car&&cv>3.6){const f=[Math.sin(car.yaw),Math.cos(car.yaw)],rx=p.x-car.x,rz=p.z-car.z,al=(rx*f[0]+rz*f[1])*Math.sign(car.v||1),lat=rx*f[1]-rz*f[0];
       if(al>-spec.len/2-1&&al<Math.max(9,cv*1.6)+spec.len/2&&Math.abs(lat)<spec.w/2+(p.st==="walk"||p.st==="cross"?1.7:1.1)){if(p.dodge<=0)PD.dodges++;p.dodge=Math.max(p.dodge,0.7);const sg=p.dside&&p.dodge>0?p.dside:Math.sign(lat)||1;p.dside=sg;p.dx=f[1]*sg;p.dz=-f[0]*sg;p.wave=2.0;if(p.st==="sit")leave(PD,p,true);}}
     const x0=p.x,z0=p.z,y0=p.yaw;
-    if(p.dodge>0){p.dodge-=dt;const sp=5.0;let nx=p.x+p.dx*sp*dt,nz=p.z+p.dz*sp*dt;const o=R.pushOut(W,nx,nz,0.3);nx+=o.px;nz+=o.pz;if(R.inWaterXZ?R.inWaterXZ(W,nx,nz):R.surfaceAt(W,nx,nz)==="water"){nx=p.x;nz=p.z;}p.x=nx;p.z=nz;p.v+=(Math.min(4.2,hyp(nx-x0,nz-z0)/dt)-p.v)*Math.min(1,dt*9);turn(p,Math.atan2(p.dx,p.dz),dt,9);p.sit=0;if(p.dodge<=0){p.dside=0;if(p.st!=="cross")leave(PD,p);p.t=0;}}
+    if(p.dodge>0){p.dodge-=dt;const sp=car&&cv>3.6?5.0:p.dsp||5.0;let nx=p.x+p.dx*sp*dt,nz=p.z+p.dz*sp*dt;const o=R.pushOut(W,nx,nz,0.3);nx+=o.px;nz+=o.pz;if(R.inWaterXZ?R.inWaterXZ(W,nx,nz):R.surfaceAt(W,nx,nz)==="water"){nx=p.x;nz=p.z;}p.x=nx;p.z=nz;p.v+=(Math.min(4.2,hyp(nx-x0,nz-z0)/dt)-p.v)*Math.min(1,dt*9);turn(p,Math.atan2(p.dx,p.dz),dt,9);p.sit=0;if(p.dodge<=0){p.dside=0;p.dsp=0;if(p.st!=="cross")leave(PD,p);p.t=0;}}
     else act(PD,W,p,dt,cars,solid,wk,ctx);
     p.wave=Math.max(0,p.wave-dt);
     // nobody inside anybody else
