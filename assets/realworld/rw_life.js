@@ -211,7 +211,7 @@ L.frame=function(S,dt){const W=S.W,c=S.car,m=S.cm,ev=W.ev;if(ev&&ev.length){W.ev
     // spray from wet tyres
     if(W.wet>0.4&&Math.abs(c.v)>9&&dt>0&&!S.lo){S.spr=(S.spr||0)+dt*Math.min(40,Math.abs(c.v)*0.8);while(S.spr>1){S.spr--;const f=[Math.sin(c.yaw),Math.cos(c.yaw)],sd=Math.random()<0.5?-0.8:0.8;puff(S,{x:c.x-f[0]*1.7+f[1]*sd,y:c.y+0.2,z:c.z-f[1]*1.7-f[0]*sd,vx:f[0]*c.v*0.45+R1()*0.5,vy:0.9+Math.random(),vz:f[1]*c.v*0.45+R1()*0.5,s:0.25,gs:1.5,c:[0.78,0.81,0.84],a:0.13,T:0.55,dr:2,g:1});}}}
   partStep(S,dt);placeStreet(S);weather(S);};
-L.event=function(S,e){if(window.RWMO)RWMO.hit(S,e);if(S.Q)RWQV.city(S,e);const calm=S.Q&&RWQ.quiet(S.Q)&&(e.k==="speed"||e.k==="red");if(calm)return;const N=RWUI.note?(...a)=>RWUI.note(S,...a):()=>{},T=RW_TEXT.life;
+L.event=function(S,e){if(e.k==="speed"&&e.ok)return;/* inside what the chosen speed mode allows: nothing is said */if(window.RWMO)RWMO.hit(S,e);if(S.Q)RWQV.city(S,e);const calm=S.Q&&RWQ.quiet(S.Q)&&(e.k==="speed"||e.k==="red");if(calm)return;const N=RWUI.note?(...a)=>RWUI.note(S,...a):()=>{},T=RW_TEXT.life;
   if(e.k==="crash"||e.k==="traffic"){if(e.lv){snd.crash(e.lv);crashFx(S,e);S.shake=Math.max(S.shake,Math.min(0.55,0.14+e.lv*0.13));}S.lastBump=S.t;}
   else if(e.k==="scrape"){snd.scrape();for(let i=0;i<4;i++)puff(S,{x:e.x,y:0.5,z:e.z,vx:e.nx+R1(),vy:0.6,vz:e.nz+R1(),s:0.2,gs:0.8,c:GREY,a:0.25,T:0.6,dr:2});}
   else if(e.k==="honk"){const d=Math.hypot(e.x-S.car.x,e.z-S.car.z);if(d<70)setTimeout(()=>{if(RW.live)snd.honk(1-d/90);},(e.d||0)*1000);S.honks=(S.honks||0)+1;}

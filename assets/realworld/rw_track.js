@@ -79,9 +79,13 @@ let box=null;function pmrem(){const P3=window.THREE&&THREE.PMREMGenerator;if(!P3
  r.render=function(o){const m=o&&o.isMesh&&o.material;if(m&&m.side===THREE.BackSide&&m.depthTest===false&&m.depthWrite===false)box=o;return own.apply(r,arguments);};try{return g.apply(this,a);}finally{r.render=own;}});}
 function unhook(){try{new THREE.Sprite().geometry.dispose();if(box){box.geometry.dispose();box.material.dispose();}}catch(e){}document.querySelectorAll('script[src*="assets/realworld/"]').forEach(s=>{s.onload=s.onerror=null;});}
 wrapF(RW,"start",(g,a)=>{pmrem();return g.apply(RW,a);});
-wrapF(RW,"stop",(g,a)=>{const was=!!RW.S,r=g.apply(RW,a);if(was)unhook();return r;});
+/* leaving the city by any door: hand its pictures back first (the drawing context must still live), or every visit leaves about 165 MB of graphics memory behind */
+wrapF(RW,"stop",(g,a)=>{const S=RW.S,was=!!S;if(was)try{pics([S.scene,...Object.values(S.dist||{}).map(d=>d.group),...glbs()],[window.RWR&&RWR.A,window.RWR&&RWR.A&&RWR.A.tex,window.RWP&&RWP.A,window.RWP&&RWP.A&&RWP.A.tex,...Object.values(window.RWP&&RWP.A&&RWP.A.by||{})]);if(S.sun&&S.sun.shadow&&S.sun.shadow.map){S.sun.shadow.map.dispose();S.sun.shadow.map=null;}}catch(e){console.warn("pictures",e);}const r=g.apply(RW,a);if(was)unhook();return r;});
 function freeCity(){const R=window.RWR;if(R&&R.A){drop(R.A.tex);drop(R.A);R.A=null;R._p=null;}const P2=window.RWP;if(P2&&P2.A){drop(P2.A);drop(P2.A.tex);P2.A=null;P2._p=null;P2.state="";}shared();}
-function freeRace(){drop(window._gpWorld);drop(window._gpPics);window._gpWorld=null;window._gpPics=null;for(const k in window._gpBoatGlb||{})solid(window._gpBoatGlb[k]);window._gpBoatGlb=null;shared();unhook();}
+/* the race song stays unpacked in memory (about 40 MB) and so do a few drawn pictures and car outlines: let them go too. The city asks for its own song again if music is on */
+function extras(){try{if(typeof GPM!=="undefined"){GPM.stop(0);GPM.buf=null;GPM.bufI=-1;}}catch(e){}
+ try{for(const t of[window._gpKente,window._gpDpCa&&window._gpDpCa.t,window._gpHullMat,...Object.values(window._gpHullGeo||{})])if(t&&t.dispose)t.dispose();}catch(e){}window._gpKente=window._gpDpCa=window._gpHullMat=window._gpHullGeo=null;}
+function freeRace(){drop(window._gpWorld);drop(window._gpPics);window._gpWorld=null;window._gpPics=null;for(const k in window._gpBoatGlb||{})solid(window._gpBoatGlb[k]);window._gpBoatGlb=null;shared();extras();unhook();}
 
 /* ---------- the files, once. They come while the city still stands, so a missing connection costs nothing ---------- */
 async function fetchAll(){const L=files(),tot=L.reduce((a,f)=>a+f[1],0);let done=0,i=0;const one=async()=>{while(i<L.length){const f=L[i++];for(let n=0;;n++){try{const c=new AbortController(),to=setTimeout(()=>c.abort(),30000),r=await fetch(f[0],{signal:c.signal});if(!r.ok)throw new Error(f[0]+" "+r.status);await r.arrayBuffer();clearTimeout(to);break;}catch(e){if(n>=2)throw e;await wait(400*(n+1));}}done+=f[1];cover(1,done/tot*0.9);}};await Promise.all([one(),one(),one(),one()]);circuits().forEach(c=>{const m=new Image();m.src=poster(c.id);});}

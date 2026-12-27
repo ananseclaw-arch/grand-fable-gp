@@ -12,7 +12,7 @@ const PICS={a:'<svg viewBox="0 0 200 110" aria-hidden="true"><g fill="#f4f1ea"><
 wrapF(RWMO,"init",(g,a)=>{const S=a[0];g.apply(RWMO,a);const p=RWMO.read(),pr=S.Q&&S.Q.prog,any=p.seen||p.drv||p.car||pr&&(pr.ch||Object.keys(pr.done||{}).length)||S.mo.w.t>0;S.fr=p.ob?null:{todo:any?"old":"new",i:0};});
 /* these steps are instead of the old card and of the hello of the story */
 wrapF(RWUI,"coachShow",(g,a)=>{const S=a[0];if(S.fr){S.coach=null;$("rwCoach").classList.remove("on");return;}return g.apply(RWUI,a);});
-const finish=S=>{const f=S.fr;if(!f)return;if(f.dh!=null){const saved=RWMO.read().dh;S.ctl.dh=f.dh;if(saved===2&&f.dh!==2)RW.save({dh:f.dh});}if(!f.again)RW.save({ob:{v:1,done:1},seen:1,drv:3,qh:1});if(f.nav&&S.nav&&S.nav.key===f.nav)S.nav=null;shut(S);S.fr=null;S.coach=null;if(S.qv)S.qv.hey=0;S.paused=false;S.last=null;};
+const finish=S=>{const f=S.fr;if(!f)return;if(f.h!=null){S.ctl.h=f.h;RW.setCtl({h:f.h});}if(!f.again)RW.save({ob:{v:1,done:1},seen:1,drv:3,qh:1});if(f.nav&&S.nav&&S.nav.key===f.nav)S.nav=null;shut(S);S.fr=null;S.coach=null;if(S.qv)S.qv.hey=0;S.paused=false;S.last=null;};
 O.done=finish;
 function shut(S){const e=$("fr");if(e)e.remove();const c=$("frT");if(c)c.remove();document.querySelectorAll(".fr-hot").forEach(b=>b.classList.remove("fr-hot"));if(S.fr&&S.fr.key){window.removeEventListener("keydown",S.fr.key,true);S.fr.key=null;}}
 wrapF(RWMO,"stop",(g,a)=>{const S=a[0];if(S.fr)shut(S);return g.apply(RWMO,a);});
@@ -29,11 +29,11 @@ function go(S,i){const f=S.fr;if(!f)return;f.i=i;if(i===0){const e=panel(S,0,[W.
  if(i===1){const e=panel(S,1,[W.look,W.lookSub],'<div class="fr-look"><img class="hs-big" src="'+U.pic(U.look(S))+'" alt=""><div class="fr-l">'+U.lookHtml(S)+'</div></div>',W.next);U.wireLooks(S,e);return;}
  if(i===2){const e=panel(S,2,[W.drive,W.driveS],'<div class="fr-two">'+["a","w"].map(k=>'<button data-w="'+k+'" aria-pressed="'+((k==="w")===!!S.ctl.wheel)+'">'+PICS[k]+'<b>'+(k==="w"?W.wheel:W.arrows)+'</b></button>').join("")+'</div>',W.next);e.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{RW.setCtl({wheel:b.dataset.w==="w"});e.querySelectorAll("[data-w]").forEach(q=>q.setAttribute("aria-pressed",String(q===b)));});return;}
  if(i===3)return lesson(S);
- if(i===4){const t=S.hs.cur&&H.goalNow(S.hs,PK);if(!t)return finish(S);if(f.dh!=null){S.ctl.dh=f.dh;}const h=H.get(PK,S.hs.cur),e=panel(S,4,[W.first,W.firstS],'<div class="fr-goal" style="--c:'+h.col+'">'+U.face(U.look(S))+'<div><small>'+W.goal.replace("#",t.n)+'</small><b>'+E(t.name)+'</b><p>'+E(t.line)+'</p></div></div>'+U.dots(S,h.id),W.go);e.querySelector(".fr-foot .q-go").onclick=()=>{finish(S);U.start(S,t.id);};return;}
+ if(i===4){const t=S.hs.cur&&H.goalNow(S.hs,PK);if(!t)return finish(S);if(f.h!=null){S.ctl.h=f.h;S.ctl.dh=f.h>=75?2:f.h>0?1:0;}const h=H.get(PK,S.hs.cur),e=panel(S,4,[W.first,W.firstS],'<div class="fr-goal" style="--c:'+h.col+'">'+U.face(U.look(S))+'<div><small>'+W.goal.replace("#",t.n)+'</small><b>'+E(t.name)+'</b><p>'+E(t.line)+'</p></div></div>'+U.dots(S,h.id),W.go);e.querySelector(".fr-foot .q-go").onclick=()=>{finish(S);U.start(S,t.id);};return;}
  finish(S);}
 /* ================= the drive: four things to do, each ticks when he does it ================= */
 const HOT=[["rwKG"],["rwKL","rwKR","rwWh"],["rwKV"],["rwMapB"]];
-function lesson(S){const f=S.fr;shut(S);css();S.paused=false;S.last=null;if(S.mode==="walk"){RW.bringCar();RW.getIn();}if(f.dh==null)f.dh=S.ctl.dh;S.ctl.dh=2;f.k=0;f.st={turn:0,yaw:S.car.yaw,back:0,map:0,in:0};
+function lesson(S){const f=S.fr;shut(S);css();S.paused=false;S.last=null;if(S.mode==="walk"){RW.bringCar();RW.getIn();}if(f.h==null)f.h=S.ctl.h;S.ctl.h=100;S.ctl.dh=2;f.k=0;f.st={turn:0,yaw:S.car.yaw,back:0,map:0,in:0};
  if(!(S.Q&&S.Q.state==="active")){const h=S.hs.cur?RWMO.byId(S,"hero")||RWMO.list(S).find(p=>p.id==="hero"):null,p=h||RWMO.list(S).map(q=>[Math.hypot(q.x-S.car.x,q.z-S.car.z),q]).filter(q=>q[0]>120).sort((a,b)=>a[0]-b[0]).map(q=>q[1])[0];if(p){RW.driveTo(p);f.nav=S.nav&&S.nav.key;}}
  const e=document.createElement("div");e.id="frT";e.setAttribute("role","status");e.innerHTML='<div class="fr-steps">'+W.steps.map(()=>'<i>'+TICK+'</i>').join("")+'</div><p></p><div class="fr-b"><button class="q-no">'+W.skip+'</button><button class="q-go">'+W.next+'</button></div>';for(const t of["pointerdown","touchstart"])e.addEventListener(t,q=>q.stopPropagation(),{passive:true});$("rw").appendChild(e);
  e.querySelector(".q-no").onclick=()=>finish(S);e.querySelector(".q-go").onclick=()=>step(S,f.k+1);show(S);}

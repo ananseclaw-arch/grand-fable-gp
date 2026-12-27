@@ -320,15 +320,13 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
     if(d<4.6||window.RWHD&&RWHD.camBad(S,cam.position)){if(d<4.6?Math.hypot(cam.position.x-w.x,cam.position.z-w.z)>d+0.05:1){cam.position.x=tx;cam.position.z=tz;}}else{const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.4);cam.position.x+=p.px;cam.position.z+=p.pz;}cam.lookAt(w.x,w.y+1.25,w.z);cam.fov+=(58-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();return;}
   const spec=RWS.RW_CARS[c.id],mph=Math.abs(c.v)*2.237,mode=S.camMode;const cfg=mode==="far"?{d:spec.cam.d*1.6,h:spec.cam.h*1.5,look:spec.cam.look}:mode==="hood"?{d:-0.4,h:(S.cm&&S.cm.S?1.25:1.3)+(c.id==="suv"?0.35:0),look:1.2}:spec.cam;
   S.rk=(S.rk||0)+((c.rev?1:0)-(S.rk||0))*Math.min(1,dt*3.2);const rk=S.rk,back=1-2*rk;S.cy=S.cy==null?c.yaw:S.cy;S.cy+=RWS.angWrap(c.yaw-S.cy)*Math.min(1,dt*(mode==="hood"?30:4.2));
-  const sp=Math.max(0,Math.min(1,(mph-90)/160)),d=cfg.d*(1-0.07*sp)*(1+0.3*rk);let tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h*(1+0.55*rk)-0.35*sp;
+  const d=cfg.d*(1+0.3*rk);let tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h*(1+0.55*rk);
   if(S.Q&&mode!=="hood"){const J=RWQV.cam(S,dt);if(J){const wd=cam.aspect>1?5:2.4;tx+=Math.cos(S.cy)*wd*J;tz-=Math.sin(S.cy)*wd*J;ty+=((cam.aspect>1?1.5:2.3)-ty)*J;}}
   if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(c.yaw)*30,c.y+cfg.h-0.6,c.z+Math.cos(c.yaw)*30);}
-  else{const k=1-Math.exp(-dt*9);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
+  else{const k=1-Math.exp(-dt*9),mx=S.camX==null?0:c.x-S.camX,mz=S.camX==null?0:c.z-S.camZ;if(Math.abs(mx)<6&&Math.abs(mz)<6){cam.position.x+=mx;cam.position.z+=mz;}cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.6);cam.position.x+=p.px;cam.position.z+=p.pz;
-    if(S.shake>0){S.shake-=dt;if(!S.rm){cam.position.x+=(Math.random()-0.5)*0.12*S.shake;cam.position.y+=(Math.random()-0.5)*0.12*S.shake;}}
-    if(!S.rm&&sp>0.5&&c.surf!=="grass"){cam.position.x+=(Math.random()-0.5)*0.03*(sp-0.5);cam.position.y+=(Math.random()-0.5)*0.03*(sp-0.5);}
     cam.lookAt(c.x+Math.sin(c.yaw)*4*back,c.y+cfg.look,c.z+Math.cos(c.yaw)*4*back);}
-  const fov=60+20*sp;cam.fov+=(fov-cam.fov)*Math.min(1,dt*2);cam.updateProjectionMatrix();}
+  S.camX=c.x;S.camZ=c.z;if(cam.fov!==60){cam.fov+=(60-cam.fov)*Math.min(1,dt*3);if(Math.abs(cam.fov-60)<0.05)cam.fov=60;cam.updateProjectionMatrix();}}
 
 /* ---------- light glow + top-speed edge blur (job 1223-0626, city only) ----------
    The racer (gpFzInit / gpFxInit) draws into a texture and filters the whole screen. Measured here, that way added about 75% GPU time per frame
@@ -448,9 +446,24 @@ RW.stop=function(){if(!S)return;const s=S;cancelAnimationFrame(s.raf);RW.live=fa
   try{s.renderer.dispose();s.renderer.forceContextLoss();}catch(e){}
   document.body.classList.remove("rw-on");S=null;RW.S=null;};
 
-/* ---------- controls (jobs 1224-0840, 1224-0949): wheel or arrows, how quick it feels, driving help (dh 2 Full, 1 Some, 0 Off), lane help, town or racing speed, brake help. "str" is a new name on purpose: everybody starts with the big arrows once ---------- */
-function readCtl(){const p=readRw(),f=p.feel,D=VER.def;return{dh:p.dh===0||p.dh===1||p.dh===2?p.dh:D.dh,wheel:p.str?p.str==="wheel":D.wheel,feel:f===1||f===2?f:0,help:p.lane!==0,real:p.speed?p.speed!=="fast":D.real,aid:p.aid!==0};}
-RW.setCtl=function(o){if(!S)return;Object.assign(S.ctl,o);const c=S.ctl;saveRw({dh:c.dh,str:c.wheel?"wheel":"arrows",feel:c.feel,lane:c.help?1:0,speed:c.real?"real":"fast",aid:c.aid?1:0});if(S.Q)S.Q.real=c.real;RWUI.ctlChanged(S);};
+/* ---------- controls (jobs 1224-0840, 1224-0949, 1227-0049): wheel or arrows, how quick it feels, the speed mode (street, sport, track) and one driving help number h, 0..100.
+   Kept in the player's own save. The older keys (dh 2 Full / 1 Some / 0 Off, speed "real"/"fast") are still written beside the new ones (hlp, spm; "hs" is the character, rw_hero.js), so an older copy of the game reads them, and a
+   choice made there afterwards wins over ours. "str" is a new name on purpose: everybody starts with the big arrows once ---------- */
+const MODES=["street","sport","track"],lvlOf=h=>h>=75?2:h>0?1:0;
+/* the old three, carried over. "Off" still had brake help and lane help on unless he had switched them off, so he keeps a little of each */
+const oldH=(dh,p)=>dh===2?100:dh===1?50:p.aid!==0?25:p.lane!==0?10:0;
+function readCtl(){const p=readRw(),f=p.feel,D=VER.def,dh=p.dh===0||p.dh===1||p.dh===2?p.dh:null;
+  const h=typeof p.hlp==="number"&&(dh==null||lvlOf(p.hlp)===dh)?Math.max(0,Math.min(100,p.hlp)):dh==null?D.dh===2?100:D.dh===1?50:0:oldH(dh,p);
+  const fast=p.speed?p.speed==="fast":!D.real,mode=MODES.includes(p.spm)&&(p.spm==="track")===fast?p.spm:fast?"track":"street";
+  return syncCtl({h,mode,wheel:p.str?p.str==="wheel":D.wheel,feel:f===1||f===2?f:0});}
+function syncCtl(c){c.dh=lvlOf(c.h);c.real=c.mode!=="track";return c;}
+RW.setCtl=function(o){if(!S)return;const c=S.ctl;o=Object.assign({},o);
+  if(o.dh!=null&&o.h==null)o.h=[0,50,100][o.dh];if(o.real!=null&&o.mode==null)o.mode=o.real?"street":"track";delete o.dh;delete o.real;
+  Object.assign(c,o);c.h=Math.max(0,Math.min(100,Math.round(+c.h||0)));if(!MODES.includes(c.mode))c.mode="street";syncCtl(c);
+  saveRw({dh:c.dh,hlp:c.h,str:c.wheel?"wheel":"arrows",feel:c.feel,speed:c.real?"real":"fast",spm:c.mode});if(S.Q)S.Q.real=c.real;RWUI.ctlChanged(S);};
+/* what the help number means to the car: up to 74 a pull towards the lane that grows with the number (50 = the old Some), from 75 the car follows the lane and slows for corners and lights (100 = the old Full).
+   Brake help from 25. The same number says how firmly the car straightens itself after a flick */
+function helpInp(S,i,dg){const h=S.ctl.h,dh=lvlOf(h);i.dh=dh;i.hw=dh===2?0.6+0.4*(h-75)/25:h/50;i.dig=dh&&dg?1:0;i.help=0;i.str=h/100;i.aid=h>=25?S.TR:null;i.dest=dh===2?RW.dest(S):null;}
 /* gamepad: left stick or d-pad steers, right trigger or A = DRIVE, left trigger or B = REVERSE (it brakes first, like the button) */
 function readPad(S){if(!navigator.getGamepads||(!S.pad&&S.frame%60))return null;let g=null;try{g=[...navigator.getGamepads()].find(q=>q&&q.connected&&q.axes.length>1);}catch(e){}S.pad=!!g;if(!g)return null;
   const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0,ax=g.axes[0]||0,q=Math.abs(ax),dz=0.12;let st=q<=dz?0:Math.sign(ax)*Math.min(1,(q-dz)/(0.96-dz));if(b(14))st=-1;if(b(15))st=1;
@@ -463,7 +476,7 @@ function readInput(S){const k=S.keys,i={steer:0,gas:0,brake:0,rev:0};if(k.has("a
   const pd=readPad(S);if(pd){if(pd.steer)i.steer=pd.steer;if(pd.gas)i.gas=pd.gas;if(pd.rev>0.5&&!pd.gas){i.rev=1;i.gas=0;}}
   S.keySteer=i.steer;const t=S.touch||{},dg=!(pd&&pd.steer)&&(!t.steer||!S.ctl.wheel);if(t.steer)i.steer=t.steer;if(t.gas){i.gas=1;i.rev=0;}if(t.rev){i.rev=1;i.gas=0;}if(t.brake)i.brake=1;
   // steering on keys/touch: -1..1 is "left..right" on screen; the sim's +steer turns toward +yaw (left when looking down +z) so flip
-  i.easy=1;i.steer=-i.steer;i.feel=S.ctl.feel;const dh=S.ctl.dh;i.dh=dh;i.dig=dh&&dg?1:0;i.help=!dh&&S.ctl.help?1:0;i.hold=1;i.real=S.ctl.real?1:0;i.aid=dh===2||S.ctl.aid?S.TR:null;i.tr=S.TR;i.pick=S.pickT>S.t?S.pickV:null;i.dest=dh===2?RW.dest(S):null;if(S.hook&&S.hook.easy!=null)i.hold=i.real=i.aid=i.feel=i.help=i.dh=i.dig=i.tr=i.pick=i.dest=null;/* a test driver that brings its own steering */if(S.hook)for(const k in S.hook)if(S.hook[k]!=null)i[k]=S.hook[k];return i;}
+  i.easy=1;i.steer=-i.steer;i.feel=S.ctl.feel;helpInp(S,i,dg);i.hold=1;i.real=1;i.mode=S.ctl.mode;i.tr=S.TR;i.pick=S.pickT>S.t?S.pickV:null;if(S.hook&&S.hook.easy!=null)i.hold=i.real=i.aid=i.feel=i.help=i.dh=i.dig=i.tr=i.pick=i.dest=i.str=i.hw=i.mode=null;/* a test driver that brings its own steering */if(S.hook)for(const k in S.hook)if(S.hook[k]!=null)i[k]=S.hook[k];return i;}
 function frame(now){if(!S)return;S.raf=requestAnimationFrame(frame);if(!S.cv.isConnected){RW.stop();return;}
   const dt=Math.min(0.05,Math.max(0.001,(now-(S.last||now-16))/1000));S.last=now;S.frame++;
   const t0=performance.now();try{tick(S,S.paused?0:dt,now);S.tickMs=(S.tickMs||0)*0.9+(performance.now()-t0)*0.1;}catch(e){if(S.errors.length<20)S.errors.push(String(e&&e.stack||e).slice(0,300));console.error(e);}}
@@ -492,11 +505,11 @@ function stepDown(S){if(S.Q)RWQV.lowQ(S);if(S.fx.glow||S.fx.blur){S.fx.glow=S.fx
   if(S.renderer.shadowMap.enabled){S.renderer.shadowMap.enabled=false;S.sun.castShadow=false;S.scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true);});S.stepped=(S.stepped||[]).concat("shadows off");return;}
   if(S.TR.n>16){S.TR.n=16;S.PD.n=8;S.stepped=(S.stepped||[]).concat("pools low");}}
 function simStep(S,dt){const W=S.W;
-  if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1,rev:0,hold:1,real:S.ctl.real?1:0}:readInput(S);if(S.Q){S.Q.real=S.ctl.real;RWQV.input(S,inp);if(inp.hold&&S.qv&&(S.qv.hold||S.Q.state==="active"&&S.Q.count>0)){inp.brake=1;inp.rev=0;}}
+  if(S.mode==="drive"){const inp=S.blend>0?{steer:0,gas:0,brake:1,rev:0,hold:1,real:1,mode:S.ctl.mode}:readInput(S);if(S.Q){S.Q.real=S.ctl.real;RWQV.input(S,inp);if(inp.hold&&S.qv&&(S.qv.hold||S.Q.state==="active"&&S.Q.count>0)){inp.brake=1;inp.rev=0;}}
     S.lastInp=inp;navStep(S);
     const ev=RWS.carStep(W,S.car,inp,dt);const ev2=RWS.carVsTraffic(W,S.car,S.TR,dt);const e=Math.max(ev,ev2);
-    if(e>3&&!S.life){S.shake=Math.min(0.4,e/60);if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
-    const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/(S.ctl.real?80:250))*0.15,Math.max(inp.gas||0,(inp.rev||0)*0.6)*(S.car.aidNow?0.3:1),S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas&&!inp.rev);}catch(x){}
+    if(e>3&&!S.life){if(S.t-(S.lastBump||-9)>0.3){S.lastBump=S.t;try{GPA.play(ev2>ev?"bonk":"bump");}catch(x){}}}
+    const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/Math.max(80,(S.car.vc||0)*2.237))*0.15,Math.max(inp.gas||0,(inp.rev||0)*0.6)*(S.car.aidNow?0.3:1),S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas&&!inp.rev);}catch(x){}
     if(S.car.stuck&&!S.stuckShown){S.stuckShown=true;RWUI.stuck(S,true);}if(!S.car.stuck&&S.stuckShown&&Math.abs(S.car.v)>2){S.stuckShown=false;RWUI.stuck(S,false);}if(S.stuckShown&&!S.car.stuck&&!S.car.pin&&Math.abs(S.car.v)>1){S.stuckShown=false;RWUI.stuck(S,false);}}
   else if(S.fall)RWMO.fallStep(S,dt);
   else{navStep(S);const m=RWUI.walkInput(S);const prevYaw=S.walk.yaw;RWS.walkerStep(W,S.walk,m,dt,{cars:[{x:S.car.x,z:S.car.z,yaw:S.car.yaw,len:RWS.RW_CARS[S.car.id].len,w:RWS.RW_CARS[S.car.id].w}].concat(S.TR.cars)});S.walk.turn=RWS.angWrap(S.walk.yaw-prevYaw)/Math.max(dt,1e-3)*0.1;}
