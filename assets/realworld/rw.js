@@ -88,7 +88,9 @@ function buildCity(S){const T=THREE,W=S.W,M=S.M,sc=S.scene,lo=S.lo,hAt=(x,z)=>RW
   // ground: grass everywhere, paving over the city grid, a hole for the river (two slabs)
   {const g=G(),gr=la(LOOK.grass),pv=la(LOOK.pave),sd=la(LOOK.sand),R=W.river,B=M.bounds;const big=5200;
     const slab=(x0,z0,x1,z1,y,col)=>gQuad(g,[x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],[0,1,0],col,[[x0/8,z1/8],[x1/8,z1/8],[x1/8,z0/8],[x0/8,z0/8]]);
-    slab(-big,-big,big,R[1],-0.05,gr);slab(-big,R[3],big,big,-0.05,gr);
+    // the grass base is left open under the pool at home (rw_home_pool.js draws the basin there)
+    const grass=(x0,z0,x1,z1)=>{const h=window.RWHR&&RWHR.hole;if(!h||h[1]<z0||h[3]>z1)return slab(x0,z0,x1,z1,-0.05,gr);slab(x0,z0,x1,h[1],-0.05,gr);slab(x0,h[3],x1,z1,-0.05,gr);slab(x0,h[1],h[0],h[3],-0.05,gr);slab(h[2],h[1],x1,h[3],-0.05,gr);};
+    grass(-big,-big,big,R[1]);grass(-big,R[3],big,big);
     slab(-1225,-935,1225,R[1]-1,-0.02,pv);slab(-1225,R[3]+1,1225,1085,-0.02,pv);
     slab(W.park[0],W.park[1],W.park[2],W.park[3],-0.01,la("#78a356"));
     // river bed + quay walls
@@ -480,7 +482,7 @@ function readInput(S){const k=S.keys,i={steer:0,gas:0,brake:0,rev:0};if(k.has("a
 function frame(now){if(!S)return;S.raf=requestAnimationFrame(frame);if(!S.cv.isConnected){RW.stop();return;}
   const dt=Math.min(0.05,Math.max(0.001,(now-(S.last||now-16))/1000));S.last=now;S.frame++;
   const t0=performance.now();try{tick(S,S.paused?0:dt,now);S.tickMs=(S.tickMs||0)*0.9+(performance.now()-t0)*0.1;}catch(e){if(S.errors.length<20)S.errors.push(String(e&&e.stack||e).slice(0,300));console.error(e);}}
-function tick(S,dt,now){const dt0=dt;if(S.Q)dt=RWQV.slow(S,dt);S.t+=dt;const W=S.W;
+function tick(S,dt,now){const dt0=dt;if(S.area&&window.RWHR&&RWHR.cityFrame(S,dt))return;if(S.Q)dt=RWQV.slow(S,dt);S.t+=dt;const W=S.W;
   if(dt>0)simStep(S,dt);
   // visuals
   const fx=S.mode==="walk"?S.walk.x:S.car.x,fz=S.mode==="walk"?S.walk.z:S.car.z;

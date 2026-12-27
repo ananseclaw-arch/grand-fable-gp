@@ -25,17 +25,25 @@ function geoOf(m,l,cap){const T=THREE,k=m.raw[l],b=m.bin||P.A.bin,g=new T.Buffer
   for(let i=0;i<k.n;i++){for(let j=0;j<3;j++){p[i*3+j]=p4[i*4+j]/32767*2.2;n[i*4+j]=n4[i*4+j];}K[i*2]=p4[i*4+3]?255:0;K[i*2+1]=n4[i*4+3]>60?255:0;}
   g.setAttribute("position",new T.BufferAttribute(p,3));g.setAttribute("normal",new T.BufferAttribute(n,4,true));g.setAttribute("aUv",new T.BufferAttribute(new Uint16Array(b.slice(k.uv,k.uv+k.n*4)),2,true));g.setAttribute("aK",new T.BufferAttribute(K,2,true));
   g.setAttribute("aBi",new T.BufferAttribute(new Uint8Array(b.slice(k.bi,k.bi+k.n*4)),4));g.setAttribute("aBw",new T.BufferAttribute(new Uint8Array(b.slice(k.bw,k.bw+k.n*4)),4,true));g.setIndex(new T.BufferAttribute(new Uint16Array(b.slice(k.i,k.i+k.t*2)),1));
+  {// which part of the body a corner belongs to, for swimwear: x = swim top, y = shorts, z = bare skin
+    const bi=new Uint8Array(b,k.bi,k.n*4),bw=new Uint8Array(b,k.bw,k.n*4),sw=new Uint8Array(k.n*3);for(let i=0;i<k.n;i++)for(let j=0;j<4;j++){const z=ZONE[bi[i*4+j]];if(z>=0)sw[i*3+z]=Math.min(255,sw[i*3+z]+bw[i*4+j]);}g.setAttribute("aSw",new T.BufferAttribute(sw,3,true));}
   g.setAttribute("aIn",new T.InstancedBufferAttribute(new Float32Array(cap*4),4));g.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),2);return g;}
 
+/* ---------- swimwear: a swim top with short sleeves and shorts to the knee, painted over whatever they wear; arms and lower legs bare ---------- */
+const ZONE=[1,0,0,0,-1,-1,0,0,2,-1,0,0,2,-1,1,2,1,1,1,2,1,1];   // by bone: 0 swim top, 1 shorts and swim shoes, 2 skin, -1 as drawn (head, neck, hands)
+const SWIM=[["#1c6fb8","#14406b"],["#d9481f","#7a2410"],["#0f8a7a","#0a4a44"],["#6b3fa0","#35205a"],["#c92f5e","#6e1732"],["#e0a21a","#22344f"]];
+/* a spot on the cheek in this person's own picture: the colour of their skin */
+function cheek(m){const k=m.raw[0],b=m.bin||P.A.bin,p=new Int16Array(b,k.p,k.n*4),bi=new Uint8Array(b,k.bi,k.n*4),uv=new Uint16Array(b.slice(k.uv,k.uv+k.n*4));let best=0,bd=1e9;const hy=m.bp[HEAD*3+1];
+  for(let i=0;i<k.n;i++){if(bi[i*4]!==HEAD)continue;const x=p[i*4]/32767*2.2,y=p[i*4+1]/32767*2.2,z=p[i*4+2]/32767*2.2,d=Math.hypot(Math.abs(x)-0.042,y-(hy+0.045),(z-0.1)*0.6);if(d<bd){bd=d;best=i;}}return new THREE.Vector2(uv[best*2]/65535,uv[best*2+1]/65535);}
 /* ---------- one scene's set of meshes ---------- */
-const VH="uniform highp sampler2D tBn;attribute vec4 aBi,aBw,aIn;attribute vec2 aUv,aK;varying vec2 vPu,vPk;varying vec3 vPt;vec4 sk0,sk1,sk2;\nvoid skin4(){sk0=sk1=sk2=vec4(0.0);int y=int(aIn.x+0.5);for(int k=0;k<4;k++){float w=aBw[k];if(w>0.0){int x=int(aBi[k]+0.5)*3;sk0+=w*texelFetch(tBn,ivec2(x,y),0);sk1+=w*texelFetch(tBn,ivec2(x+1,y),0);sk2+=w*texelFetch(tBn,ivec2(x+2,y),0);}}}\n",
- VB="{vec4 q=vec4(transformed,1.0);transformed=vec3(dot(sk0,q),dot(sk1,q),dot(sk2,q));}vPu=aUv;vPk=aK;vPt=aIn.yzw;";
+const VH="uniform highp sampler2D tBn;attribute vec4 aBi,aBw,aIn;attribute vec2 aUv,aK;attribute vec3 aSw;varying vec3 vSw;varying vec2 vPu,vPk;varying vec3 vPt;vec4 sk0,sk1,sk2;\nvoid skin4(){sk0=sk1=sk2=vec4(0.0);int y=int(aIn.x+0.5);for(int k=0;k<4;k++){float w=aBw[k];if(w>0.0){int x=int(aBi[k]+0.5)*3;sk0+=w*texelFetch(tBn,ivec2(x,y),0);sk1+=w*texelFetch(tBn,ivec2(x+1,y),0);sk2+=w*texelFetch(tBn,ivec2(x+2,y),0);}}}\n",
+ VB="{vec4 q=vec4(transformed,1.0);transformed=vec3(dot(sk0,q),dot(sk1,q),dot(sk2,q));}vPu=aUv;vPk=aK;vSw=aSw;vPt=aIn.yzw;";
 /* one person's three meshes: made for everybody at the start, and again for you when you change your look (rw_hero.js) */
-function add(S,F,id){const T=THREE,m=P.A.by[id],cap=id===P.ME?1:5,mt=S.rstd({roughness:0.8,side:T.DoubleSide});
-    const mat=RWR.wp(S,mt,{key:"folk",so:"0.3",u:{tBn:F.uBn,tPs:{value:m.tex}},vh:VH,vn:"skin4();objectNormal=vec3(dot(sk0.xyz,objectNormal),dot(sk1.xyz,objectNormal),dot(sk2.xyz,objectNormal));",vb:VB,
-      ve:"vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);",fh:"uniform sampler2D tPs;varying vec2 vPu,vPk;varying vec3 vPt;",
-      col:"{vec4 t=texture2D(tPs,vPu);if(vPk.x>0.5&&t.a<0.38)discard;diffuseColor.rgb=sL(t.rgb)*mix(vec3(1.0),vPt,vPk.y);}",rough:"roughnessFactor=mix(0.62,0.9,vPk.y);"});
-    F.by[id]={m,mesh:[0,1,2].map(l=>{const q=new T.InstancedMesh(geoOf(m,l,cap),mat,cap);q.count=0;q.visible=false;q.frustumCulled=false;q.castShadow=!S.lo&&l<2;q.receiveShadow=!S.lo;q.customDepthMaterial=F.depth;S.scene.add(q);return q;})};}
+function add(S,F,id){const T=THREE,m=P.A.by[id],cap=id===P.ME?1:5,mt=S.rstd({roughness:0.8,side:T.DoubleSide}),h=[...id].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7),col=SWIM[h%SWIM.length],c=q=>{const x=new T.Color(q);x.convertSRGBToLinear();return x;},sw={uSwim:{value:0},uSw1:{value:c(col[0])},uSw2:{value:c(m.sex==="f"?col[0]:col[1])},uSkin:{value:cheek(m)}};
+    const mat=RWR.wp(S,mt,{key:"folk",so:"0.3",u:Object.assign({tBn:F.uBn,tPs:{value:m.tex}},sw),vh:VH,vn:"skin4();objectNormal=vec3(dot(sk0.xyz,objectNormal),dot(sk1.xyz,objectNormal),dot(sk2.xyz,objectNormal));",vb:VB,
+      ve:"vWN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);",fh:"uniform sampler2D tPs;uniform float uSwim;uniform vec3 uSw1,uSw2;uniform vec2 uSkin;varying vec3 vSw;varying vec2 vPu,vPk;varying vec3 vPt;",
+      col:"{vec4 t=texture2D(tPs,vPu);if(vPk.x>0.5&&t.a<0.38)discard;diffuseColor.rgb=sL(t.rgb)*mix(vec3(1.0),vPt,vPk.y);if(uSwim>0.5){float a=smoothstep(0.35,0.65,vSw.x),b=smoothstep(0.35,0.65,vSw.y),s=smoothstep(0.35,0.65,vSw.z);vec3 sk=sL(texture2D(tPs,uSkin).rgb);diffuseColor.rgb=mix(diffuseColor.rgb,uSw1*(0.8+0.4*dot(t.rgb,vec3(0.33))),a);diffuseColor.rgb=mix(diffuseColor.rgb,uSw2*(0.8+0.4*dot(t.rgb,vec3(0.33))),b*(1.0-a));diffuseColor.rgb=mix(diffuseColor.rgb,sk,s*(1.0-a)*(1.0-b));}}",rough:"roughnessFactor=mix(0.62,0.9,vPk.y);"});
+    F.by[id]={m,sw,mesh:[0,1,2].map(l=>{const q=new T.InstancedMesh(geoOf(m,l,cap),mat,cap);q.count=0;q.visible=false;q.frustumCulled=false;q.castShadow=!S.lo&&l<2;q.receiveShadow=!S.lo;q.customDepthMaterial=F.depth;S.scene.add(q);return q;})};}
 P.drop=function(S,id){const F=S&&S.fk;if(!F)return;if(id==="me"){const an=F.an.get("me");if(an){F.rows.push(an.row);F.an.delete("me");}}/* he may have walked as somebody else until now */const o=F.by[id];if(!o)return;for(const q of o.mesh){S.scene.remove(q);q.geometry.dispose();}o.mesh[0].material.dispose();delete F.by[id];};
 P.add=function(S,id){if(S&&S.fk&&P.A.by[id]&&!S.fk.by[id])add(S,S.fk,id);};P.person=person;
 function build(S){const T=THREE,A=P.A,F={by:{},rows:[],an:new Map(),D:new T.Object3D(),fig:[],calls:0};S.fk=F;for(let i=ROWS-1;i>=0;i--)F.rows.push(i);
@@ -59,6 +67,14 @@ function mix(a,b,w,from,to){if(w<=0)return a;for(let e=(from||0)*4,E=(to==null?N
 function newAnim(F,m,seed){return{m,row:F.rows.pop(),ph:seed%1,lay:[],act:"",lw:0,st:seed*7%1<0.5?"walkA":"walkB",id:seed*5%1<0.5?"idleA":"idleB",hy:0,hp:0,drop:0,y:null,feet:[0,1].map(()=>({on:false,lx:0,lz:0,yaw:0,gy:0,ox:0,oz:0,oy:0,step:0,pv:1,c:1})),t:seed*40,seen:-9,slip:0,V:0,sc:1};}
 const clipOf=(an,n)=>P.A.clip[an.m.sex+n]||P.A.clip["m"+n];
 function ground(S,x,z){return RWS.heightAt(S.W,x,z)+RWR.lift(S,x,z);}
+/* a hand-set pose: hm.aim = {bone: direction in the body's own frame}; a turned bone carries everything below it with it */
+const KID={1:2,2:3,3:4,4:5,7:8,8:9,11:12,12:13,14:15,15:16,16:17,18:19,19:20,20:21},DQ=new Float32Array(NB*4);
+function aimPose(m,h){const PAR=P.A.ix.par;for(let b=0;b<NB;b++){const a=PAR[b],e=b*4;if(a<0){DQ.set([0,0,0,1],e);continue;}for(let k=0;k<4;k++)DQ[e+k]=DQ[a*4+k];
+   qmul(TW,0,DQ,e,GQ,e);qrot(TV,0,GQ,a*4,m.off,b*3,1);GP[b*3]=GP[a*3]+TV[0];GP[b*3+1]=GP[a*3+1]+TV[1];GP[b*3+2]=GP[a*3+2]+TV[2];
+   const want=h.aim&&h.aim[b],c=KID[b];if(want&&c){qrot(TV,0,TW,0,m.off,c*3,1);qfrom(TQ,TV[0],TV[1],TV[2],want[0],want[1],want[2]);qmul(HQ,0,TQ,0,DQ,e);DQ.set(HQ,e);qmul(HQ,0,TQ,0,TW,0);TW.set(HQ);}
+   if(b===HEAD&&h.head){TQ[0]=Math.sin(h.head/2);TQ[1]=0;TQ[2]=0;TQ[3]=Math.cos(h.head/2);qmul(HQ,0,TQ,0,TW,0);TW.set(HQ);}
+   GQ.set(TW,e);}}
+const HQ=new Float32Array(4);
 /* o: x,z,yaw,v (real ground speed), act (idle talk listen text wave), sit 0..1, look (head turn, radians) */
 function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an.seen>0.4||Math.hypot(o.x-an.px,o.z-an.pz)>1.5;an.seen=S.t;an.px=o.x;an.pz=o.z;const gyB=o.gy!=null?o.gy:ground(S,o.x,o.z);an.y=an.y==null||fresh?gyB:an.y+(gyB-an.y)*(1-Math.exp(-dt*9));
   // the standing pose under it all: new activities melt in over half a second
@@ -77,9 +93,10 @@ function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an
   an.hy+=(clamp(o.look||0,-1.1,1.1)-an.hy)*Math.min(1,dt*4);const PAR=P.A.ix.par,q=B.q;
   for(let b=0;b<NB;b++){const e=b*4,l=1/(Math.hypot(q[e],q[e+1],q[e+2],q[e+3])||1);q[e]*=l;q[e+1]*=l;q[e+2]*=l;q[e+3]*=l;const a=PAR[b];if(a<0){for(let k=0;k<4;k++)GQ[k]=q[k];GP[0]=B.r[0];GP[1]=B.r[1]-an.drop;GP[2]=B.r[2];continue;}
     qmul(GQ,e,GQ,a*4,q,e);if((b===NECK||b===HEAD)&&Math.abs(an.hy)>0.01){const h=an.hy*0.25;TQ[0]=0;TQ[1]=Math.sin(h);TQ[2]=0;TQ[3]=Math.cos(h);qmul(TW,0,TQ,0,GQ,e);GQ.set(TW,e);}qrot(TV,0,GQ,a*4,m.off,b*3,1);GP[b*3]=GP[a*3]+TV[0];GP[b*3+1]=GP[a*3+1]+TV[1];GP[b*3+2]=GP[a*3+2]+TV[2];}
+  if(o.hm){aimPose(m,o.hm);an.drop=0;for(const f of an.feet){f.on=false;f.ox=f.oz=f.oy=0;f.step=0;}}
   // feet: heel first, then the ball of the foot. The point that carries the weight is pinned to its spot in the city; the leg is solved back from it
   const sy=Math.sin(o.yaw),cy=Math.cos(o.yaw);let need=0;
-  for(let s=0;s<2;s++){const[hB,kB,aB,tB]=LEG[s],f=an.feet[s],oth=an.feet[1-s],ax=GP[aB*3],ay=GP[aB*3+1],az=GP[aB*3+2],dz=(adj-1)*lw*(az-GP[hB*3+2]);
+  for(let s=0;!o.hm&&s<2;s++){const[hB,kB,aB,tB]=LEG[s],f=an.feet[s],oth=an.feet[1-s],ax=GP[aB*3],ay=GP[aB*3+1],az=GP[aB*3+2],dz=(adj-1)*lw*(az-GP[hB*3+2]);
     // heel, ball, toe tip seen from the ankle (person's frame)
     qrot(HE,0,GQ,aB*4,m.sole[s*3],0,1);qrot(BA,0,GQ,tB*4,m.sole[s*3+1],0,1);qrot(TI,0,GQ,tB*4,m.sole[s*3+2],0,1);const jx=GP[tB*3]-ax,jy=GP[tB*3+1]-ay,jz=GP[tB*3+2]-az;BA[0]+=jx;BA[1]+=jy;BA[2]+=jz;TI[0]+=jx;TI[1]+=jy;TI[2]+=jz;
     const low=Math.min(HE[1],BA[1],TI[1])+ay,wx=o.x+(ax*cy+(az+dz)*sy)*sz,wz=o.z+(-ax*sy+(az+dz)*cy)*sz;   // where the clip wants this ankle, in the city
@@ -105,6 +122,7 @@ function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an
     GP[kB*3]=hx+qx;GP[kB*3+1]=hy+qy;GP[kB*3+2]=hz+qz;GP[aB*3]=hx+X;GP[aB*3+1]=hy+Y;GP[aB*3+2]=hz+Z;
     if(yo){TQ[0]=0;TQ[1]=Math.sin(yo/2);TQ[2]=0;TQ[3]=Math.cos(yo/2);for(const b of[aB,tB]){qmul(TW,0,TQ,0,GQ,b*4);GQ.set(TW,b*4);}}
     qrot(TV,0,GQ,aB*4,m.off,tB*3,1);GP[tB*3]=GP[aB*3]+TV[0];GP[tB*3+1]=GP[aB*3+1]+TV[1];GP[tB*3+2]=GP[aB*3+2]+TV[2];}
+  an.hand=an.hand||[0,0,0];an.hand[0]=GP[RH*3];an.hand[1]=GP[RH*3+1];an.hand[2]=GP[RH*3+2];an.hip=an.hip||[0,0,0];an.hip[0]=GP[0];an.hip[1]=GP[1];an.hip[2]=GP[2];
   an.drop+=(need-an.drop)*Math.min(1,dt*(need>an.drop?14:5));
   // to the GPU: turn * inverse rest, 3 x 4
   const D=F.data;let w=an.row*NB*12;for(let b=0;b<NB;b++,w+=12){qmul(TQ,0,GQ,b*4,m.bi,b*4);const x=TQ[0],y=TQ[1],z=TQ[2],s=TQ[3],e=b*3,px=m.bp[e],py=m.bp[e+1],pz=m.bp[e+2],a=1-2*(y*y+z*z),b1=2*(x*y-z*s),c=2*(x*z+y*s),d=2*(x*y+z*s),e1=1-2*(x*x+z*z),f=2*(y*z-x*s),g=2*(x*z-y*s),h=2*(y*z+x*s),i=1-2*(x*x+y*y);
@@ -116,8 +134,11 @@ P.PH=[0.105,0.041,0.0,0,0,0.22];   // phone in the hand: along the palm, off the
 const TINT=[[1,1,1],[0.78,0.82,0.95],[1.12,1.0,0.86],[0.86,0.98,0.84],[0.95,0.80,0.76]];let FR=null,SP=null,PM=null;
 function draw(S,an,o,dt,near2){const T=THREE,F=S.fk,cam=S.cam.position,d=Math.hypot(o.x-cam.x,o.z-cam.z);SP.center.set(o.x,(an.y||0)+1,o.z);SP.radius=d<16?9:1.6;const vis=FR.intersectsSphere(SP)||o.me;an.vis=vis;an.d=d;
   if(!vis||d>230){an.t+=dt;return;}an.acc=(an.acc||0)+dt;if(d>60&&(S.frame+an.row)%2){}else{pose(S,an,o,an.acc);an.acc=0;F.posed++;}
-  const l=o.me?0:S.lo?(d<26?1:2):S.det===0?(d<5?0:d<24?1:2):(d<9?0:d<34?1:2),B=F.by[an.m.id],q=B.mesh[l];if(q.count>=q.instanceMatrix.count)return;const D=F.D,i=q.count++;D.position.set(o.x,an.y,o.z);D.rotation.set(o.lie?-1.5*o.lie:0,o.yaw,0,"YXZ");if(o.lie)D.position.y+=0.13*o.lie;D.scale.setScalar(an.sc);D.updateMatrix();q.setMatrixAt(i,D.matrix);if(o.lie){D.rotation.set(0,o.yaw,0);D.position.y-=0.13*o.lie;}const a=q.geometry.attributes.aIn.array,t=o.tint||TINT[0];a[i*4]=an.row;a[i*4+1]=t[0];a[i*4+2]=t[1];a[i*4+3]=t[2];F.drawn++;
-  if(d<70){D.position.y+=0.025;D.scale.set(0.85,1,0.85);D.updateMatrix();F.blob.setMatrixAt(F.blob.count++,D.matrix);}
+  const l=o.me?0:S.lo?(d<26?1:2):S.det===0?(d<5?0:d<24?1:2):(d<9?0:d<34?1:2),B=F.by[an.m.id],q=B.mesh[l];if(q.count>=q.instanceMatrix.count)return;const D=F.D,i=q.count++;D.position.set(o.x,an.y,o.z);D.rotation.set(o.lie?-1.5*o.lie:0,o.yaw,0,"YXZ");if(o.lie)D.position.y+=0.13*o.lie;D.scale.setScalar(an.sc);
+  if(o.hm&&an.hip){// turn the whole body about its hips, and put the hips where the caller wants them
+    D.rotation.set(o.hm.pitch,o.yaw,o.hm.roll||0,"YXZ");const v=F.v3||(F.v3=new T.Vector3());v.set(an.hip[0],an.hip[1],an.hip[2]).multiplyScalar(an.sc).applyEuler(D.rotation);D.position.set(o.x-v.x,o.hm.y-v.y,o.z-v.z);}
+  D.updateMatrix();q.setMatrixAt(i,D.matrix);if(o.me&&an.hand){const v=F.v4||(F.v4=new T.Vector3());v.set(an.hand[0],an.hand[1],an.hand[2]).applyMatrix4(D.matrix);o.handW=[v.x,v.y,v.z];}if(B.sw)B.sw.uSwim.value=o.swim?1:0;if(o.hm)D.position.set(o.x,an.y,o.z);if(o.lie){D.rotation.set(0,o.yaw,0);D.position.y-=0.13*o.lie;}const a=q.geometry.attributes.aIn.array,t=o.tint||TINT[0];a[i*4]=an.row;a[i*4+1]=t[0];a[i*4+2]=t[1];a[i*4+3]=t[2];F.drawn++;
+  if(d<70&&!o.hm){D.position.y+=0.025;D.scale.set(0.85,1,0.85);D.updateMatrix();F.blob.setMatrixAt(F.blob.count++,D.matrix);}
   if(an.hq&&S.frame-an.hq[7]<3&&d<30&&an.lay.length&&an.lay[an.lay.length-1].w>0.5){const H=an.hq,W=F.W||(F.W=[new T.Matrix4(),new T.Matrix4(),new T.Quaternion(),new T.Vector3(),new T.Vector3(1,1,1),new T.Euler()]);D.position.set(o.x,an.y,o.z);D.scale.setScalar(an.sc);D.updateMatrix();
     W[0].compose(W[3].set(H[4],H[5],H[6]),W[2].set(H[0],H[1],H[2],H[3]),W[4]);W[1].makeRotationFromEuler(W[5].set(P.PH[3],P.PH[4],P.PH[5]));W[1].setPosition(P.PH[0],P.PH[1],P.PH[2]);W[0].multiply(W[1]).premultiply(D.matrix);F.phone.setMatrixAt(F.phone.count++,W[0]);}}
 P.ready=S=>P.state==="ok"&&!!S.X&&!!S.gl2;
@@ -129,8 +150,8 @@ P.frame=function(S,dt){if(!P.ready(S)||!S.PD.folk)return;const T=THREE,F=S.fk||b
   for(const p of S.PD.list){const an=use(p,P.PED[p.m],(p.id*0.6180339)%1,p.size);if(!an)continue;const o=an.o||(an.o={});o.x=p.x;o.z=p.z;o.yaw=p.yaw;o.v=p.st==="sit"?0:p.real||0;o.back=p.v<-0.05;o.act=p.act&&p.st!=="walk"&&p.st!=="cross"&&p.st!=="wait"&&p.st!=="goto"&&p.dodge<=0?p.act:"idle";o.sit=p.st==="sit"?p.sit:0;o.gy=null;o.tint=TINT[Math.floor((p.tint||0)*4.99)];
     // eyes: a friend, or you when you come close
     let lk=0;if(p.st==="wait")lk=Math.sin(S.t*0.9+p.id)*0.9;else if(w&&p.act!=="text"){const dx=w.x-p.x,dz=w.z-p.z,d=Math.hypot(dx,dz);if(d<4.5){const a=wrap(Math.atan2(dx,dz)-p.yaw);if(Math.abs(a)<1.5)lk=a*0.8;}}o.look=lk;draw(S,an,o,dt);}
-  if(w&&P.A.by[P.ME]&&!(S.mo&&S.mo.hide)){const an=use("me",P.ME,0.3,1),o=an.o||(an.o={me:1});const mv=w._x==null?0:Math.hypot(w.x-w._x,w.z-w._z)/Math.max(dt,1e-3);w._x=w.x;w._z=w.z;an.mv=(an.mv||0)+((dt>0?Math.min(mv,7):0)-(an.mv||0))*Math.min(1,dt*14);o.x=w.x;o.z=w.z;o.yaw=w.yaw;o.lie=w.lie||0;o.v=dt>0&&!w.lie?Math.min(mv,7):0;o.act="idle";o.look=clamp((w.turn||0)*2.2,-0.7,0.7);an.st="walkA";draw(S,an,o,dt);}
-  for(const f of F.fig){const an=use(f.k,P.WHO[f.who]||"m15",(f.x*0.37+f.z*0.11)%1,f.who==="kofi"?0.94:1);if(!an)continue;const o=an.o||(an.o={});o.x=f.x;o.z=f.z;o.yaw=f.face;o.v=0;if(an.rest){an.rest-=dt;if(an.rest<=0)an.rest=0;}o.act=f.wave&&!an.rest?"wave":"idle";o.look=0;o.gy=f.y;draw(S,an,o,dt);}F.fig.length=0;
+  if(w&&P.A.by[P.ME]&&!(S.mo&&S.mo.hide)){const an=use("me",P.ME,0.3,1),o=an.o||(an.o={me:1});const mv=w._x==null?0:Math.hypot(w.x-w._x,w.z-w._z)/Math.max(dt,1e-3);w._x=w.x;w._z=w.z;an.mv=(an.mv||0)+((dt>0?Math.min(mv,7):0)-(an.mv||0))*Math.min(1,dt*14);o.x=w.x;o.z=w.z;o.yaw=w.yaw;o.lie=w.lie||0;o.v=dt>0&&!w.lie?Math.min(mv,7):0;o.act="idle";o.look=clamp((w.turn||0)*2.2,-0.7,0.7);an.st="walkA";o.gy=w.gy!=null?w.gy:null;o.sit=w.sit||0;o.hm=w.hm||null;o.swim=w.swim||0;if(o.hm){o.v=0;o.look=0;}if(o.sit)o.v=0;draw(S,an,o,dt);w.handR=o.handW;}
+  for(const f of F.fig){const an=use(f.k,f.look||P.WHO[f.who]||"m15",(f.x*0.37+f.z*0.11)%1,f.who==="kofi"?0.94:1);if(!an)continue;const o=an.o||(an.o={});o.x=f.x;o.z=f.z;o.yaw=f.face;o.v=0;if(an.rest){an.rest-=dt;if(an.rest<=0)an.rest=0;}o.act=f.wave&&!an.rest?"wave":"idle";o.look=0;o.gy=f.y;draw(S,an,o,dt);}F.fig.length=0;
   if(P.more)P.more(S,dt,use,draw);   // people somebody else looks after (rw_guard.js)
   for(const[k,an]of F.an)if(an.use!==F.n){F.rows.push(an.row);F.an.delete(k);}
   F.tex.needsUpdate=true;let c=0;for(const id in F.by)for(const q of F.by[id].mesh){q.visible=q.count>0;if(q.count){c++;q.instanceMatrix.needsUpdate=true;q.geometry.attributes.aIn.needsUpdate=true;}}
