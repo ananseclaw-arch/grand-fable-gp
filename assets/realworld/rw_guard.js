@@ -6,7 +6,7 @@ const G=RWG,W=RW_PACK.guard,O={v:1,IDS:["sg1","sg2","sg3","sg4"],SUB:["m18","g01
 const sv=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'" fill="none" stroke="currentColor" stroke-width="2.100" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const IC=O.IC={two:sv("M8 10.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2.500 19.500c.300-3.800 2.300-6 5.500-6s5.200 2.200 5.500 6M16.500 10.500a3 3 0 1 0 0-6M16 13.500c3.200 0 5.200 2.200 5.500 6"),x:sv("M6 6l12 12M18 6L6 18"),minus:sv("M5 12h14"),plus:sv("M5 12h14M12 5v14")};
 /* rooms: where "wait outside" counts. The other version adds its own */
-G.inside.push((c,x,z)=>{const h=c.W.home;return h&&h.rooms&&(h.rooms(x,z)||h.inside(x,z))?1:0;});
+G.inside.push((c,x,z)=>{const h=c.W.home;return h&&h.inside(x,z)?1:0;});
 O.hook={fee:null,ctx:null,after:null};   // the other version: the price, who is a trouble maker
 const save=O.save=S=>{if(S.gd)RW.save({gd:G.dump(S.gd)});};
 wrapF(RWMO,"init",(g,a)=>{const S=a[0];g.apply(RWMO,a);S.gd=G.make(RWMO.read().gd);S.gdS={at:0,car:null};if(S.gd.on)S.gdS.back=1;});
@@ -41,7 +41,7 @@ function sign(S,C){let q=S.gdS.car;if(!q){const T=THREE,cv=document.createElemen
  q.visible=true;q.position.set(C.x,C.y||0,C.z);q.rotation.set(0,C.yaw,0);q.updateMatrixWorld();}
 function kill(S){const q=S.gdS&&S.gdS.car;if(q){S.scene.remove(q);q.geometry.dispose();q.userData.tx.dispose();q.material.dispose();S.gdS.car=null;}}
 wrapF(RWMO,"frame",(g,a)=>{g.apply(RWMO,a);const S=a[0];if(S.gdS&&S.gdS.car&&!(S.gd&&S.gd.car))S.gdS.car.visible=false;if(S.gd&&S.frame%30===0)btn(S);});
-RWP.more=function(S,dt,use,draw){const q=S.gd;if(!q||!q.a.length)return;const c=S.cam.position;O.drawn=0;for(const a of q.a){if(a.st==="in")continue;const id=idOf(a);if(!S.fk.by[id])RWP.add(S,id);if(!S.fk.by[id])continue;if(S.mode==="walk"&&Math.hypot(a.x-c.x,a.z-c.z)<1.1)continue;/* never in front of the lens */const an=use("gd"+a.i,id,a.seed,1);if(!an)continue;const o=an.o||(an.o={});o.x=a.x;o.z=a.z;o.yaw=a.yaw;o.v=dt>0?a.real:0;o.act="idle";const w=G.waving(q,a);if(w&&a.real<0.3)o.act="wave";o.hail=(o.hail||0)+((w&&a.real>=0.3?1:0)-(o.hail||0))*Math.min(1,dt*7);
+RWP.more=function(S,dt,use,draw){const q=S.gd;if(!q||!q.a.length)return;const c=S.cam.position;O.drawn=0;for(const a of q.a){if(a.st==="in")continue;const id=idOf(a);if(!S.fk.by[id])RWP.add(S,id);if(!S.fk.by[id])continue;if(S.mode==="walk"&&Math.hypot(a.x-c.x,a.z-c.z)<1.9)continue;/* never in front of the lens */const an=use("gd"+a.i,id,a.seed,1);if(!an)continue;const o=an.o||(an.o={});o.x=a.x;o.z=a.z;o.yaw=a.yaw;o.v=dt>0?a.real:0;o.act="idle";const w=G.waving(q,a);if(w&&a.real<0.3)o.act="wave";o.hail=(o.hail||0)+((w&&a.real>=0.3?1:0)-(o.hail||0))*Math.min(1,dt*7);
   // they look about: slowly left and right
   o.look=a.real<0.3?Math.sin(q.t*0.42+a.seed*8)*0.8:Math.sin(q.t*0.6+a.seed*8)*0.35;an.st="walkA";draw(S,an,o,dt);O.drawn++;}};
 

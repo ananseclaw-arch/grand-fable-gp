@@ -5,7 +5,7 @@
 const R=G.RWS||require("./rw_sim.js"),Qy=()=>G.RWQ||require("./rw_quest_sim.js");
 const RWG={v:1,MAX:4,RUN:5.2,CAR:{len:4.7,w:1.86},inside:[]},hyp=Math.hypot,wrap=R.angWrap,cl=(v,a,b)=>v<a?a:v>b?b:v,TAU=Math.PI*2;
 /* side (+ = left of the way you face), ahead */
-const FORM=RWG.FORM={1:[[-1.25,-0.75]],2:[[-1.35,-0.45],[1.35,-0.45]],3:[[-1.35,-0.6],[1.35,-0.6],[-1.25,1.45]],4:[[-1.25,1.45],[1.25,1.45],[-1.55,-0.85],[1.55,-0.85]]};
+const FORM=RWG.FORM={1:[[-1.25,-0.75]],2:[[-1.35,-0.45],[1.35,-0.45]],3:[[-1.35,-0.6],[1.35,-0.6],[-1.25,1.45]],4:[[-1.25,1.45],[1.25,1.45],[-1.55,-0.6],[1.55,-0.6]]};
 const ESC={1:[[-1,0.25]],2:[[-1,0.2],[1,0.2]],3:[[-1,0.27],[1,0.2],[-1,-0.27]],4:[[-1,0.27],[1,0.27],[-1,-0.27],[1,-0.27]]};   // beside the car: side, part of its length
 /* an inside tester: f(ctx,x,z) -> 0 no, 1 inside, 2 inside a place where they always wait at the door */
 const inn=(c,x,z)=>{let k=0;for(const f of RWG.inside)k=Math.max(k,f(c,x,z)||0);return k;};RWG.isIn=inn;
@@ -25,7 +25,7 @@ const guard=(g,i,x,z,yaw)=>({i,x,z,yaw,v:0,real:0,st:"on",off:0,offT:0,stk:0,see
 /* somewhere near where nobody is looking, with a clear way to the player */
 function spot(g,c,i){const m=c.me,W=c.W,b=c.cam?Math.atan2(c.cam.x-m.x,c.cam.z-m.z):m.yaw+Math.PI;
  for(let q=g.trail.length-1;q>=0;q--){const p=g.trail[q],d=hyp(p[0]-m.x,p[1]-m.z);if(d>7&&d<20&&!seen(c,p[0],p[1])&&okAt(W,p[0],p[1],0.35)&&!g.a.some(o=>hyp(o.x-p[0],o.z-p[1])<0.9))return p;}
- let alt=null;for(const d of[8,10,6.5,13,16,20,5.5])for(let k=0;k<9;k++){const y=b+(k%2?1:-1)*Math.ceil(k/2)*0.32+i*0.05,x=m.x+Math.sin(y)*(d+i*0.7),z=m.z+Math.cos(y)*(d+i*0.7);if(!okAt(W,x,z,0.4)||g.a.some(o=>hyp(o.x-x,o.z-z)<0.9))continue;if(!free(W,x,z,m.x,m.z,0.33))continue;if(!seen(c,x,z))return[x,z];if(!alt||d>alt[2])alt=[x,z,d];}
+ let alt=null;for(const d of[8,10,6.5,13,16,20,5.5])for(let k=0;k<9;k++){const y=b+(k%2?1:-1)*Math.ceil(k/2)*0.32+i*0.05,x=m.x+Math.sin(y)*(d+i*0.7),z=m.z+Math.cos(y)*(d+i*0.7);if(!okAt(W,x,z,0.4)||g.door==="out"&&inn(c,x,z)||g.a.some(o=>hyp(o.x-x,o.z-z)<0.9))continue;if(!free(W,x,z,m.x,m.z,0.33))continue;if(!seen(c,x,z))return[x,z];if(!alt||d>alt[2])alt=[x,z,d];}
  return alt||[m.x-Math.sin(m.yaw+i-1.5)*1.6,m.z-Math.cos(m.yaw+i-1.5)*1.6];}
 RWG.call=function(g,c,n){if(n)g.n=cl(n|0,1,RWG.MAX);g.on=1;g.bye=0;g.t0=g.t;for(const a of g.a)if(a.st==="bye")a.st="on";
  if(g.mode==="off"||!g.a.length){g.a=[];g.trail=g.mode==="off"?[]:g.trail;g.hd=c.me.yaw;g.lastSw=g.t;g.mode=c.walk?"foot":"car";if(g.car&&g.car.bye)g.car=null;}
@@ -159,7 +159,7 @@ function one(g,a,c,dt){a.t+=dt;if(a.st==="in"){if(g.car){a.x=g.car.x;a.z=g.car.z
  a.ox=x0;a.oz=z0;}
 function door(C,a){const s=Math.sin(C.yaw),k=Math.cos(C.yaw),l=((a.x-C.x)*k-(a.z-C.z)*s<0?-1:1)*(C.w/2+0.5),f=(a.k||0)%4<2?0.45:-0.7;return[C.x+k*l+s*f,C.z-s*l+k*f,C.yaw];}
 /* the line from the camera to him stays open */
-function lens(c,x,z,r){const m=c.me,vx=c.cam.x-m.x,vz=c.cam.z-m.z,l=hyp(vx,vz);if(l<0.5)return null;const ux=vx/l,uz=vz/l,al=(x-m.x)*ux+(z-m.z)*uz;if(al<0.35||al>l+0.6)return null;const s=(x-m.x)*uz-(z-m.z)*ux;if(Math.abs(s)>=r)return null;const k=(s<0?-1:1)*r;return[m.x+ux*al+uz*k,m.z+uz*al-ux*k];}
+function lens(c,x,z,r){const m=c.me,vx=c.cam.x-m.x,vz=c.cam.z-m.z,l=hyp(vx,vz);if(l<0.5)return null;const ux=vx/l,uz=vz/l,al=(x-m.x)*ux+(z-m.z)*uz;if(al<0.35||al>l+0.6)return null;if(r<2)r+=cl(al*0.22,0,0.6);const s=(x-m.x)*uz-(z-m.z)*ux;if(Math.abs(s)>=r)return null;const k=(s<0?-1:1)*r;return[m.x+ux*al+uz*k,m.z+uz*al-ux*k];}
 /* nobody inside anybody: they give way, not the people of the city */
 function apart(g,c,dt){const W=c.W,m=c.me,L=g.a.filter(a=>a.st!=="in"),ex=[];if(!c.walk&&Math.abs(c.car.v)<1.4){const p=c.car,s=Math.sin(p.yaw),k=Math.cos(p.yaw);for(const q of[-1,1])ex.push([p.x+k*q*(p.w/2+1.6),p.z-s*q*(p.w/2+1.6)]);}
  for(const a of L){const x0=a.ox==null?a.x:a.ox,z0=a.oz==null?a.z:a.oz;for(let n=0;n<3;n++){const away=(x,z,r,k)=>{const dx=a.x-x,dz=a.z-z,d=hyp(dx,dz);if(d<r){const u=d>0.01?dx/d:Math.sin(a.seed*9),v=d>0.01?dz/d:Math.cos(a.seed*9);a.x+=u*(r-d)*k;a.z+=v*(r-d)*k;}};
