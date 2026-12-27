@@ -60,7 +60,7 @@ function world(W){const q=W.q={used:[],marks:{},bays:{},ramps:[],stars:[],places
       if(s.k==="stop"){const old=s.kofi?m.p:Object.values(q.goals).find(o=>o.key===s.at.join());g=old?old.p||old:put(kerb(W,s.at[0],s.at[1],s.at[2]),t.id+i);if(!s.kofi)q.goals[t.id+i]={key:s.at.join(),p:g};g={x:g.x,z:g.z,yaw:g.yaw,fx:g.fx,fz:g.fz,face:g.face,r:8};}
       else if(s.k==="find")g={x:s.at[0],z:s.at[1],r:s.r,spots:s.spots.map(h=>put(kerb(W,h[0],h[1],null,{reach:1}),t.id+" pet"))};
       else if(s.k==="park")g=q.bays[s.bay];
-      else if(s.k==="act")g={x:m.p.x,z:m.p.z,yaw:m.p.yaw,fx:m.p.fx,fz:m.p.fz,face:m.p.face,r:14};   // something to do by hand, at the place where the task starts
+      else if(s.k==="act")g={x:m.p.x,z:m.p.z,yaw:m.p.yaw,fx:m.p.fx,fz:m.p.fz,face:m.p.face,r:18};   // something to do by hand, at the place where the task starts
       else g=gate(W,s);
       m.st.push(g);});};
   for(const t of TASKS)if(!t.hero)mark(t);
