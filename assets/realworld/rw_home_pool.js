@@ -84,7 +84,8 @@ function enterWater(S,x,z,jump){const q=st(S);if(q.s)return;q.lie=null;q.drink=0
 function leaveWater(S){const q=S.pool;if(!q||!q.s)return;const s=q.s;q.s=null;const w=S.walk;w.x=HM.x+s.u;w.z=HM.z+s.v;w.yaw=s.yaw;w.hm=null;w.gy=null;w.y=0.12;w.v=0;sfx("splashout");unhud(S);}
 /* a jump in from any side: a step over the edge */
 function jumpIn(S){const w=S.walk,u=clamp(w.x-HM.x,PL.u0+1.0,PL.u1-1.0),v=clamp(w.z-HM.z,PL.v0+1.0,PL.v1-0.5);w.yaw=Math.atan2(HM.x+u-w.x,HM.z+v-w.z);enterWater(S,HM.x+u,HM.z+v,true);}
-function lieDown(S,i){const q=st(S),l=M.LOUNGERS[i];q.back={x:S.walk.x,z:S.walk.z};q.lie={i,l};q.swimwear=1;S.walk.x=HM.x+l[0];S.walk.z=HM.z+l[1];S.walk.yaw=l[2];S.walk.v=0;hud(S);}
+function lieDown(S,i){const q=st(S),l=M.LOUNGERS[i];q.back={x:S.walk.x,z:S.walk.z};q.lie={i,l};q.swimwear=1;S.walk.swim=1;{const p=POSE.lie(S.t,0,0);p.y=0.58;S.walk.hm=p;S.walk.gy=0;S.walk.y=0;}   /* posed from the very first picture, not from the next one */
+ S.walk.x=HM.x+l[0];S.walk.z=HM.z+l[1];S.walk.yaw=l[2];S.walk.v=0;hud(S);}
 function getUp(S){const q=S.pool;if(!q||!q.lie)return;const l=q.lie.l,w=S.walk;q.lie=null;q.drink=0;w.hm=null;w.gy=null;const side=[Math.cos(l[2]),-Math.sin(l[2])];let x=HM.x+l[0]+side[0]*0.95,z=HM.z+l[1]+side[1]*0.95;if(M.inPool(x-HM.x,z-HM.z)){x=HM.x+l[0]-side[0]*0.95;z=HM.z+l[1]-side[1]*0.95;}w.x=x;w.z=z;w.y=0.12;unhud(S);}
 O.pool={jumpIn,lieDown,getUp,leaveWater,enterWater,splash:(S,k)=>splash(S,S.walk.x,S.walk.z,k||1)};
 
@@ -103,6 +104,7 @@ O.frames.push((S,dt)=>{if(!S.W.home)return;const q=st(S),me=RWMO.me(S),d=Math.hy
  const pb=S.W.poolBox,walk=S.mode==="walk";if(pb){if(walk&&!q.cut){RWS.rmStatic(S.W,pb);q.cut=1;}else if(!walk&&q.cut){S.W.poolBox=S.W.addBox(pb.x,pb.z,(PL.u1-PL.u0)/2,(PL.v1-PL.v0)/2,0,"lm");q.cut=0;}}
  if(!walk){if(q.s||q.lie){q.s=q.lie=null;unhud(S);}q.swimwear=0;}
  if(walk&&!q.s&&!q.lie&&d>16)q.swimwear=0;
+ if((q.lie||q.s&&q.s.mode!=="wade")&&S.wm)S.wm.g.visible=false;   /* the stand-in figure (people still loading) only stands: hide it */
  const w=S.walk;if(walk&&w&&!S.area){const h0=heightOf(S),k=h0/1.78;w.swim=q.swimwear;
   if(q.s){const s=q.s,moving=s.sp>0.35;if(s.mode==="wade"){w.hm=null;w.gy=s.y;}else{const t=S.t,p=s.mode==="float"?POSE.float(t):s.mode==="under"?POSE.under(t,moving):moving?POSE.crawl(t):POSE.tread(t);
       // the hips hang this far under the water: less when flat on top, more when upright

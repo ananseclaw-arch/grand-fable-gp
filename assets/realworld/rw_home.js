@@ -87,7 +87,7 @@ void main(){vec3 n=normalize(vWN),d=normalize(vWP-cameraPosition);vec3 c=vCol*uE
  #include <encodings_fragment>
 }`;
 function roomMat(){const u={uPal:{value:Array.from({length:32},()=>new THREE.Color(1,0,1))},uNight:{value:0},uDim:{value:1},uE:{value:1.55},uT:{value:0},uSunK:{value:0},uSunD:{value:new THREE.Vector3(0,1,0)},uTint:{value:new THREE.Vector3(1,1,1)}};const m=new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:FS,extensions:{derivatives:true}});m.userData.lin=1;m.userData.rwp=1;return m;}
-function paint(A){const L=Object.assign({},BASE,LOOKS[A.id][M.look(A.S.hm,A.id)]);A.pal=L;A.mat.uniforms.uPal.value.forEach((c,i)=>{const k=A.head.keys[i];if(k)c.copy(lin(L[k]||"#8a8a8a"));});}
+function paint(A){const L=Object.assign({},BASE,A.R.paints?A.R.paints[A.look||0]:LOOKS[A.id][M.look(A.S.hm,A.id)]);A.pal=L;A.mat.uniforms.uPal.value.forEach((c,i)=>{const k=A.head.keys[i];if(k)c.copy(lin(L[k]||"#8a8a8a"));});}
 function mesh(A){const I=A.head,ab=A.bin;let o=A.off;const P=new Int16Array(ab,o,I.nv*4);o+=I.nv*8;const C=new Uint8Array(ab,o,I.nv*8);o+=I.nv*8;const N=new Int8Array(ab,o,I.nv*4);o+=I.nv*4;const X=new Uint16Array(ab,o,I.ni);
  for(const p of I.parts){if(p.name!=="base"&&p.name!==(KID?"kid":"adult"))continue;const k=p.v1-p.v0,ps=new Float32Array(k*3),ns=new Float32Array(k*3),d=new Uint8Array(k*3),n=new Uint8Array(k*3),q=new Uint8Array(k*2),m=new Uint8Array(k);
   for(let i=0;i<k;i++){const a=p.v0+i;for(let j=0;j<3;j++){ps[i*3+j]=P[a*4+j]*I.u;ns[i*3+j]=N[a*4+j]/127;d[i*3+j]=C[a*8+1+j];n[i*3+j]=C[a*8+4+j];}q[i*2]=C[a*8];q[i*2+1]=C[a*8+7];m[i]=N[a*4+3];}
@@ -100,10 +100,12 @@ const fetchBin=id=>files[id]||(files[id]=fetch(GP_RW.dir+"rooms/"+id+".bin?v="+G
 const fade=(on)=>{const f=$("rwFade");if(f)f.classList.toggle("on",on);};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 O.busy=false;
-O.enter=async function(S,id){if(O.busy||S.area||!S.hm.own.includes(id)||S.mode!=="walk")return false;O.busy=true;css();S.paused=true;S.release&&S.release();fade(true);
+/* stage 4: other buildings register here (rw_in.js): defs[id] = {name, sub, paints:[{...}], looks:[..], look(S)}. entered/left = told when a room opens and closes */
+O.defs={};O.entered=[];O.left=[];
+O.enter=async function(S,id){const def=O.defs[id];if(O.busy||S.area||!(def||S.hm.own.includes(id))||S.mode!=="walk")return false;O.busy=true;css();S.paused=true;S.release&&S.release();fade(true);
  try{const bin=await fetchBin(id);delete files[id];await wait(230);if(RW.S!==S)return false;
-  const n=new DataView(bin).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(bin,4,n))),R=M.room(id),roof=id==="roof";
-  const A={id,R,S,head,bin,off:4+n,roof,group:new THREE.Group(),mat:roomMat(),half:[head.size[0],head.size[1]],h:head.size[2],blocks:head.blocks.slice(),spots:head.spots,keep:[],t:0,sit:null,stops:[],
+  const n=new DataView(bin).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(bin,4,n))),R=def||M.room(id),roof=id==="roof";
+  const A={id,R,S,look:def&&def.look?def.look(S):0,head,bin,off:4+n,roof,group:new THREE.Group(),mat:roomMat(),half:[head.size[0],head.size[1]],h:head.size[2],blocks:head.blocks.slice(),spots:head.spots,keep:[],t:0,sit:null,stops:[],
    back:{x:S.walk.x,z:S.walk.z,yaw:S.walk.yaw,cy:S.cy,near:S.cam.near},ox:roof?HM.x:0,oz:roof?HM.z+5:0,oy:roof?5.95:0};
   A.group.position.set(A.ox,A.oy,A.oz);mesh(A);paint(A);
   if(roof){A.scene=S.scene;S.scene.add(A.group);A.fake=null;}else{A.scene=new THREE.Scene();A.scene.background=lin(A.pal.ceil||"#111111");A.scene.add(A.group);
@@ -112,18 +114,18 @@ O.enter=async function(S,id){if(O.busy||S.area||!S.hm.own.includes(id)||S.mode!=
    // the people system draws into whatever scene it is given: this one is the city with its own scene, camera and person
    const F=A.fake=Object.create(S);F.scene=A.scene;F.cam=A.cam;F.fk=null;F.PD={folk:S.PD.folk,list:[]};F.mo=null;F.lo=S.lo;F.mode="walk";F.frame=0;F.t=S.t;F.walk=null;}
   const sp=A.spots.start||[0,0],face=roof?Math.PI:Math.atan2(-sp[0],-head.size[1]*0.2-sp[1]);A.walk=RWS.newWalker(A.ox+sp[0],A.oz+sp[1],face);A.walk.gy=A.oy;A.walk.y=A.oy;if(A.fake)A.fake.walk=A.walk;
-  S.area=A;S.walk=A.walk;S.cy=roof?-Math.PI*0.75:face;A.camAt=null;S.stick=null;S.keys.clear();
+  S.area=A;S.walk=A.walk;for(const f of O.entered)f(S,A);S.cy=roof?-Math.PI*0.75:face;A.camAt=null;S.stick=null;S.keys.clear();
   const d=O.DECOR[id];if(d&&d.enter)await d.enter(A);if(S.area!==A)return false;
   if(!roof&&!S.X&&S.wm){A.scene.add(S.wm.g);}
   const tt=$("rwToast");if(tt)tt.classList.remove("on");hud(A);O.tick(A,0.016);S.paused=false;return true;}
  catch(e){console.warn("room "+id,e);S.errors.push("room "+id+": "+(e&&e.stack||e));drop(S);RWUI.toast(S,T.loadFail);S.paused=false;return false;}
  finally{O.busy=false;setTimeout(()=>fade(false),60);}};
 /* everything the room made is given back to the phone */
-function disposeAll(root){const seen=new Set(),kill=o=>{if(o&&!seen.has(o)){seen.add(o);o.dispose&&o.dispose();}};root.traverse(o=>{if(o.userData.keep)return;if(o.geometry)kill(o.geometry);if(o.material)for(const m of[].concat(o.material)){if(m.userData.keepMap!==1)for(const k of["map","matcap","alphaMap"])if(m[k])kill(m[k]);if(m.uniforms&&m.uniforms.map&&m.uniforms.map.value)kill(m.uniforms.map.value);kill(m);}});}
-function drop(S,stopping){const A=S.area;if(!A)return;S.area=null;const d=O.DECOR[A.id];try{for(const f of A.stops)f();if(d&&d.leave)d.leave(A);}catch(e){S.errors.push(String(e));}
- if(A.fake){const F=A.fake.fk;if(F){for(const id in F.by){const o=F.by[id];for(const q of o.mesh){A.scene.remove(q);q.geometry.dispose();}o.mesh[0].material.dispose();}F.tex.dispose();F.depth.dispose();for(const q of[F.blob,F.phone]){q.geometry.dispose();q.material.dispose();A.scene.remove(q);}}
+function disposeAll(root){const seen=new Set(),kill=o=>{if(o&&!seen.has(o)){seen.add(o);o.dispose&&o.dispose();}};root.traverse(o=>{if(o.userData.keep)return;if(o.geometry)kill(o.geometry);if(o.material)for(const m of[].concat(o.material)){if(m.userData.keepMap!==1)for(const k of["map","matcap","alphaMap"])if(m[k]){const c=m[k].image;kill(m[k]);if(c&&c.tagName==="CANVAS")c.width=c.height=0;/* WebKit keeps a canvas's picture until it is emptied */}if(m.uniforms&&m.uniforms.map&&m.uniforms.map.value)kill(m.uniforms.map.value);kill(m);}});}
+function drop(S,stopping){const A=S.area;if(!A)return;S.area=null;const d=O.DECOR[A.id];try{for(const f of O.left)f(S,A,stopping);for(const f of A.stops)f();if(d&&d.leave)d.leave(A);}catch(e){S.errors.push(String(e));}
+ if(A.fake){const F=A.fake.fk;if(F){for(const id in F.by){const o=F.by[id];for(const q of o.mesh){A.scene.remove(q);q.geometry.dispose();q.dispose&&q.dispose();}o.mesh[0].material.dispose();}F.tex.dispose();F.depth.dispose();for(const q of[F.blob,F.phone]){q.geometry.dispose();q.material.dispose();A.scene.remove(q);}}
   if(S.wm&&S.wm.g.parent===A.scene)S.scene.add(S.wm.g);}
- A.scene.remove(A.group);disposeAll(A.group);
+ A.scene.remove(A.group);disposeAll(A.group);if(!A.roof)S.renderer.renderLists.dispose();
  S.walk=RWS.newWalker(A.back.x,A.back.z,A.back.yaw);S.cy=A.back.cy;S.cam.position.set(S.walk.x-Math.sin(S.cy)*2.4,2.4,S.walk.z-Math.cos(S.cy)*2.4);A.head=A.bin=null;
  const el=$("hmUI");if(el)el.remove();const rw=$("rw");if(rw)rw.classList.remove("hm-in","hm-roof","hm-watch");}
 O.leave=async function(S,quick){const A=S.area;if(!A||O.busy)return false;O.busy=true;S.paused=true;if(!quick){fade(true);await wait(230);}if(RW.S!==S){O.busy=false;return false;}drop(S);S.paused=false;S.last=null;O.busy=false;setTimeout(()=>fade(false),60);return true;};
@@ -138,6 +140,8 @@ function camera(A,dt){const S=A.S,w=A.walk,c=A.roof?S.cam:A.cam,asp=innerWidth/i
  let px,py,pz,lx,ly,lz,fov=asp>1?52:66;
  if(A.camSet){[px,py,pz,lx,ly,lz,fov]=A.camSet(A,asp);}
  else{const d=(asp>1?3.5:3.9)*(A.roof?1.25:1),s=Math.sin(S.cy),k=Math.cos(S.cy);px=w.x-s*d;pz=w.z-k*d;py=A.oy+(A.roof?3.0:asp>1?2.3:2.65);lx=w.x+s*0.7;ly=A.oy+0.95;lz=w.z+k*0.7;if(!A.roof){px=clamp(px,A.ox-A.half[0]+0.25,A.ox+A.half[0]-0.25);} /* never out through a side wall */ }
+  /* stage 4: a room with a wall across it keeps the camera on your side of it: camZ -> [nearest z, farthest z, height, look height] */
+  const cz=!A.camSet&&A.camZ&&A.camZ(A);if(cz){pz=clamp(pz,A.oz+cz[0],A.oz+cz[1]);py=cz[2];ly=cz[3];}
  const e=A.camAt?1-Math.exp(-dt*(A.camSet?3.2:9)):1;A.camAt=A.camAt||[0,0,0,0,0,0];[px,py,pz,lx,ly,lz].forEach((v,i)=>{A.camAt[i]+=(v-A.camAt[i])*e;});
  c.position.set(A.camAt[0],A.camAt[1],A.camAt[2]);c.lookAt(A.camAt[3],A.camAt[4],A.camAt[5]);if(Math.abs(c.fov-fov)>0.05){c.fov+=(fov-c.fov)*(e===1?1:Math.min(1,dt*4));c.updateProjectionMatrix();}}
 function body(A,dt){const S=A.S,F=A.fake;if(window.RWP&&S.X){F.frame++;F.t+=dt;const a=A.cam;a.updateMatrixWorld();RWP.frame(F,dt);}
@@ -155,12 +159,12 @@ wrapF(RWS,"walkerStep",(g,a)=>{const S=RW.S;if(S&&S.area&&S.area.roof&&a[1]===S.
 wrapF(RWMO,"cam",(g,a)=>{const S=a[0];if(S.area&&S.area.roof)return true;return g.apply(RWMO,a);});
 
 /* ================= the buttons inside ================= */
-function hud(A){const rw=$("rw");rw.classList.add("hm-in");if(A.roof)rw.classList.add("hm-roof");const el=document.createElement("div");el.id="hmUI";el.innerHTML='<div class="hm-title"><b>'+E(A.R.name)+'</b><small>'+E(A.R.looks[M.look(A.S.hm,A.id)])+'</small></div><button class="hm-exit" aria-label="'+E(T.leave)+'">'+IC.out+'<span>'+E(T.leave)+'</span></button><div class="hm-bar"></div>';rw.appendChild(el);
+function hud(A){const rw=$("rw");rw.classList.add("hm-in");if(A.roof)rw.classList.add("hm-roof");const el=document.createElement("div");el.id="hmUI";el.innerHTML='<div class="hm-title"><b>'+E(A.R.name)+'</b><small>'+E(A.R.paints?A.R.sub||"":A.R.looks[M.look(A.S.hm,A.id)])+'</small></div><button class="hm-exit" aria-label="'+E(T.leave)+'">'+IC.out+'<span>'+E(T.leave)+'</span></button><div class="hm-bar"></div>';rw.appendChild(el);
  el.querySelector(".hm-exit").onclick=()=>O.leave(A.S);A.ui=el;A.actK="";acts(A);}
-function acts(A){if(!A.ui||A.S.area!==A)return;const d=O.DECOR[A.id],L=d&&d.acts?d.acts(A).filter(Boolean):[];if(!A.sit&&!A.camHold&&!A.noLook)L.push({k:"look",t:T.look,i:IC.look,f:()=>{const n=(M.look(A.S.hm,A.id)+1)%A.R.looks.length;M.setLook(A.S.hm,A.id,n);save(A.S);paint(A);if(!A.roof)A.scene.background=lin(A.pal.ceil||"#111111");A.ui.querySelector(".hm-title small").textContent=A.R.looks[n];d&&d.look&&d.look(A);}});
+function acts(A){if(!A.ui||A.S.area!==A)return;const d=O.DECOR[A.id],L=d&&d.acts?d.acts(A).filter(Boolean):[];if(!A.sit&&!A.camHold&&!A.noLook&&!A.R.paints)L.push({k:"look",t:T.look,i:IC.look,f:()=>{const n=(M.look(A.S.hm,A.id)+1)%A.R.looks.length;M.setLook(A.S.hm,A.id,n);save(A.S);paint(A);if(!A.roof)A.scene.background=lin(A.pal.ceil||"#111111");A.ui.querySelector(".hm-title small").textContent=A.R.looks[n];d&&d.look&&d.look(A);}});
  const key=L.map(q=>q.k+q.t).join("|");if(key===A.actK){A.actL=L;return;}A.actK=key;A.actL=L;const bar=A.ui.querySelector(".hm-bar");bar.innerHTML=L.map((q,i)=>'<button data-i="'+i+'" data-k="'+q.k+'" class="'+(q.hot?"hot":"")+'">'+q.i+'<span>'+E(q.t)+'</span></button>').join("");
  bar.querySelectorAll("button").forEach(b=>b.onclick=()=>{const q=A.actL[+b.dataset.i];if(q){q.f();A.actK="";acts(A);}});}
-O.acts=acts;O.say=(S,m)=>RWUI.toast(S,m);
+O.acts=acts;O.paint=paint;O.say=(S,m)=>RWUI.toast(S,m);
 /* keys on a computer: Escape or Q leaves */
 wrapF(RWUI,"onKey",(g,a)=>{const[S,k]=a;if(S.area){if((k==="escape"||k==="q")&&!S.sheet){O.leave(S);return true;}if(["e","m","g","c","f","h","r"].includes(k))return true;}return g.apply(RWUI,a);});
 /* leaving the app while inside: the saved spot is the door, not a place in the room */

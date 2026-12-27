@@ -175,16 +175,18 @@ async function driveOut(A,id){const S=A.S;if(O.busy||S.switching)return;A.by.tok
 const eng=GPA.engine;GPA.engine=function(rf,load,sc,idle){const S=RW.S;if(S&&S.hm&&S.hm.ev.includes(S.car.id))return eng.call(this,rf*0.45,load*0.12,sc,false);return eng.apply(this,arguments);};
 
 /* ====================================================================== the rooftop */
+/* the people are lit by the city's sun and sky, which are nearly off at night: up here their own colours are lifted instead */
+function glow(S,k){const F=S&&S.fk;if(F)for(const id in F.by){const u=F.by[id].sw&&F.by[id].sw.uGlow;if(u)u.value=k;}}
 D.roof={enter(A){const hw=A.half[0],hd=A.half[1],gm=new THREE.MeshStandardMaterial({color:0xbfe2ee,transparent:true,opacity:0.16,roughness:0.08,metalness:0.2,side:THREE.DoubleSide,depthWrite:false});gm.userData.lin=1;
    for(const[x,z,w,ry]of[[0,-hd+0.05,hw*2,0],[0,hd-0.05,hw*2,0],[-hw+0.05,0,hd*2,Math.PI/2],[hw-0.05,0,hd*2,Math.PI/2]]){const q=new THREE.Mesh(new THREE.PlaneGeometry(w,0.9),gm);q.position.set(x,0.55,z);q.rotation.y=ry;q.renderOrder=6;A.group.add(q);}
    A.rf={view:0};},
- tick(A,dt){A.mat.uniforms.uE.value=1.5*(1+1.5*O.night(A.S)); /* lantern light: the deck stays readable after dark */ if(A.rf.view>0){A.rf.view+=dt;if(A.rf.view>40){A.rf.view=0;A.camSet=null;A.camHold=false;}}},
+ tick(A,dt){A.mat.uniforms.uE.value=1.5*(1+2.2*O.night(A.S));glow(A.S,O.night(A.S)*3.4); /* lantern light: the deck, the seats and the people on it stay readable after dark */ if(A.rf.view>0){A.rf.view+=dt;if(A.rf.view>40){A.rf.view=0;A.camSet=null;A.camHold=false;}}},
  acts(A){if(A.rf.view>0)return[{k:"back",t:T.backIn,i:IC.out,hot:1,f:()=>{A.rf.view=0;A.camSet=null;A.camHold=false;}}];const L=[];
    if(A.sit)L.push(standAct(A));else{const s=A.spots.seats.find(p=>near(A,p[0],p[1],1.5));if(s)L.push({k:"sit",t:T.sit,i:IC.sit,hot:1,f:()=>sit(A,s[0],s[1],s[2],s[3])});}
    L.push({k:"view",t:T.view,i:IC.eye,f:()=>{A.rf.view=0.001;A.camHold=true;A.camSet=(B,asp)=>{const a=3.93+Math.sin(B.rf.view*0.11)*1.25,x=B.ox,z=B.oz;// stand at the edge of the roof and look out, turning slowly round the city
       const s=Math.sin(a),k=Math.cos(a),r=Math.min((B.half[0]-0.5)/Math.max(0.01,Math.abs(s)),(B.half[1]-0.5)/Math.max(0.01,Math.abs(k)));return[x+s*r,B.oy+3.6,z+k*r,x+s*(r+60),B.oy-3,z+k*(r+60),asp>1?58:74];};}});
    if(A.S.life&&A.S.life.clock){const L0=["auto","day","dusk","night"],cur=L0.indexOf(A.S.life.hold);L.push({k:"sky",t:T.skies[(cur+1)%4],i:IC.sun,f:()=>{RWMO.setTime(L0[(cur+1)%4]);}});}return L;},
- leave(A){stand(A);A.camSet=null;A.camHold=false;},info:A=>({view:A.rf.view>0,sky:A.S.life?A.S.life.hold:null,night:+O.night(A.S).toFixed(2)})};
+ leave(A){stand(A);A.camSet=null;A.camHold=false;glow(A.S,0);},info:A=>({view:A.rf.view>0,sky:A.S.life?A.S.life.hold:null,night:+O.night(A.S).toFixed(2)})};
 
 /* ====================================================================== keeping his races for the theater */
 let rec=null;
