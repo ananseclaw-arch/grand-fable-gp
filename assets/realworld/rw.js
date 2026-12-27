@@ -316,8 +316,8 @@ function poseCar(S,dt){const m=S.cm,c=S.car;if(!m)return;const spec=RWS.RW_CARS[
 
 /* ---------- camera ---------- */
 function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==="walk"){const w=S.walk;S.cy=S.cy==null?w.yaw:S.cy;if(!S.camDrag&&w.v>0.3)S.cy+=RWS.angWrap(w.yaw-S.cy)*Math.min(1,dt*1.6);if(window.RWMO&&RWMO.cam(S,dt))return;
-    const d=4.6,h=2.1,tx=w.x-Math.sin(S.cy)*d,tz=w.z-Math.cos(S.cy)*d,ty=w.y+h;const k=1-Math.exp(-dt*(S.blend>0?3:8));cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
-    const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.4);cam.position.x+=p.px;cam.position.z+=p.pz;cam.lookAt(w.x,w.y+1.25,w.z);cam.fov+=(58-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();return;}
+    const d=window.RWHD?RWHD.camD(S,4.6,dt):4.6,h=2.1,tx=w.x-Math.sin(S.cy)*d,tz=w.z-Math.cos(S.cy)*d,ty=w.y+h;const k=1-Math.exp(-dt*(S.blend>0?3:8));cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
+    if(d<4.6||window.RWHD&&RWHD.camBad(S,cam.position)){if(d<4.6?Math.hypot(cam.position.x-w.x,cam.position.z-w.z)>d+0.05:1){cam.position.x=tx;cam.position.z=tz;}}else{const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.4);cam.position.x+=p.px;cam.position.z+=p.pz;}cam.lookAt(w.x,w.y+1.25,w.z);cam.fov+=(58-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();return;}
   const spec=RWS.RW_CARS[c.id],mph=Math.abs(c.v)*2.237,mode=S.camMode;const cfg=mode==="far"?{d:spec.cam.d*1.6,h:spec.cam.h*1.5,look:spec.cam.look}:mode==="hood"?{d:-0.4,h:(S.cm&&S.cm.S?1.25:1.3)+(c.id==="suv"?0.35:0),look:1.2}:spec.cam;
   S.rk=(S.rk||0)+((c.rev?1:0)-(S.rk||0))*Math.min(1,dt*3.2);const rk=S.rk,back=1-2*rk;S.cy=S.cy==null?c.yaw:S.cy;S.cy+=RWS.angWrap(c.yaw-S.cy)*Math.min(1,dt*(mode==="hood"?30:4.2));
   const sp=Math.max(0,Math.min(1,(mph-90)/160)),d=cfg.d*(1-0.07*sp)*(1+0.3*rk);let tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h*(1+0.55*rk)-0.35*sp;

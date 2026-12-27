@@ -8,7 +8,7 @@ const K={court:{w:6.2,d:5.6,s:[[0,-5.0,0.35,0.35],[4.9,-4.6,0.9,0.4]]},
  stage:{w:7.2,d:4.0,s:[[0,-0.6,5.8,3.0],[-6.5,1.4,0.6,0.7],[6.5,1.4,0.6,0.7]]},
  hut:{w:4.4,d:4.2,s:[[0,-1.2,2.8,2.1],[-2.6,2.0,0.12,0.12],[2.6,2.0,0.12,0.12],[3.9,2.6,0.35,0.35]]},
  office:{w:4.8,d:3.2,s:[[-3.2,1.5,0.2,0.2],[3.2,1.5,0.2,0.2],[-4.2,-0.2,0.5,1.3],[4.2,-0.2,0.5,1.3]]},
- stall:{w:3.8,d:2.8,s:[[0,0.1,2.6,0.9],[-3.1,1.6,0.5,0.5]]}};
+ stall:{w:3.8,d:2.8,m:0.6,s:[[0,0.1,2.6,0.9],[-3.1,1.6,0.5,0.5]]}};
 O.KIND=K;
 const uv=(p,x,z)=>{const a=p.t*PI/2,s=Math.round(Math.sin(a)),k=Math.round(Math.cos(a)),dx=x-p.x,dz=z-p.z;return[dx*k-dz*s,dx*s+dz*k];},wo=(p,u,v)=>{const a=p.t*PI/2,s=Math.round(Math.sin(a)),k=Math.round(Math.cos(a));return[p.x+u*k+v*s,p.z-u*s+v*k];};
 O.wo=wo;O.inside=(p,x,z,m)=>{const q=uv(p,x,z),k=K[p.k];return Math.abs(q[0])<k.w+(m||0)&&Math.abs(q[1])<k.d+(m||0);};
@@ -16,6 +16,11 @@ const sites=O.sites=PK=>(PK.HEROES||[]).map(h=>h.place.site).filter(Boolean);
 /* the ground is kept free and the walls are solid: for cars, walkers and everybody on the pavement */
 O.plots=PK=>W=>{const L=sites(PK),R=G0.RWS,keep=(x,z,m)=>L.some(p=>O.inside(p,x,z,0.5+(m||0)));for(const o of W.statics.slice())if((o.tag==="tree"||o.tag==="pole"||o.tag==="prop")&&o.t===1&&keep(o.x,o.z)&&!W.sigHeads.some(h=>h.px===o.x&&h.pz===o.z))R.rmStatic(W,o);W.furn=W.furn.filter(f=>f.far||!keep(f.x,f.z));if(W.reserve)W.reserve.push(keep);
  for(const p of L)for(const[u,v,a,b]of K[p.k].s){const q=wo(p,u,v);p.t&1?W.addBox(q[0],q[1],b,a,0,"lm"):W.addBox(q[0],q[1],a,b,0,"lm");}W.hs=L;};
+
+/* on foot beside one of these places the camera comes in front of the wall instead of looking at it from behind. Everywhere else: exactly as before */
+const ray=(L,w,cy,d)=>{const dx=-Math.sin(cy),dz=-Math.cos(cy);let best=d;for(const p of L)for(let s=0.2;s<best+0.3;s+=0.15){const q=uv(p,w.x+dx*s,w.z+dz*s),m=K[p.k].m||0.22;if(K[p.k].s.some(b=>b[2]*b[3]>0.2&&Math.abs(q[0]-b[0])<b[2]+m&&Math.abs(q[1]-b[1])<b[3]+m)){best=Math.max(0.5,s-0.2);break;}}return best;};
+O.camBad=(S,c)=>{const w=S.walk,A=S.W&&S.W.hs;if(!A)return false;const L=A.filter(p=>Math.abs(p.x-w.x)<14&&Math.abs(p.z-w.z)<14),d=Math.hypot(c.x-w.x,c.z-w.z);return L.length>0&&d>0.6&&d<9&&ray(L,w,Math.atan2(w.x-c.x,w.z-c.z),d)<d-0.25;};
+O.camD=(S,d,dt)=>{const w=S.walk,A=S.W&&S.W.hs;if(!A)return d;const L=A.filter(p=>Math.abs(p.x-w.x)<14&&Math.abs(p.z-w.z)<14);if(!L.length)return d;let b=ray(L,w,S.cy,d);if(b<2.8&&!S.camDrag){for(let o=0.15;o<3.1;o+=0.15){const l=ray(L,w,S.cy+o,d)>=3.2,r=ray(L,w,S.cy-o,d)>=3.2;if(l||r){const k=l&&r?(S.camS||1):l?1:-1;S.camS=k;S.cy+=k*Math.min(o,Math.max(dt*5,o*dt*9));break;}}b=ray(L,w,S.cy,d);}return b;};
 
 /* a board with words on it */
 function board(G,p,u,y,v,w,h,k,f,o){o=o||{};const c=document.createElement("canvas");c.width=Math.round(w*k);c.height=Math.round(h*k);const m=new THREE.CanvasTexture(c);m.anisotropy=8;const x=c.getContext("2d");x.textAlign="center";x.textBaseline="middle";f(x,c.width,c.height);const col=o.lit?0xffffff:0xc4c0b8,q=new THREE.MeshBasicMaterial({map:m,color:col});q.userData.lin=1;const M=new THREE.Mesh(new THREE.PlaneGeometry(w,h),q),a=p.W(u,v);M.userData.own=1;M.position.set(a[0],y,a[1]);M.rotation.y=p.t*PI/2+(o.back?PI:0);G.add(M);if(!o.lit)G.userData.lit.push([q,col]);return M;}
