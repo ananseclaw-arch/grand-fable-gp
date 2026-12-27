@@ -70,7 +70,7 @@ function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an
   const v=Math.max(0,o.v);an.V+=(v-an.V)*Math.min(1,dt*10);const lwT=ss((an.V-0.08)/0.55);an.lw+=clamp(lwT-an.lw,-dt*4.5,dt*4.5);const lw=an.lw,sz=an.sc;let con=null,adj=1;
   if(lw>0.001){const wk=clipOf(an,an.st),rn=clipOf(an,"run"),sp=m.sex==="m"?P.A.clip.msprint:null,vW=wk.stride/wk.n*wk.fps,vR=rn.stride/rn.n*rn.fps,wr=ss((an.V-1.85)/0.75),ws=sp?ss((an.V-3.0)/2.2):0;
     const nS=(wk.stride*(1-wr)+rn.stride*wr)*(1-ws)+(sp?sp.stride*ws:0),nV=(vW*(1-wr)+vR*wr)*(1-ws)+(sp?5.91*ws:0),k=K/wk.leg*sz;adj=clamp(Math.pow(Math.max(an.V,0.15)/(nV*k),0.5),0.55,1.3);
-    an.ph=(an.ph+(o.back?-1:1)*v*dt/(nS*k*adj))%1;if(an.ph<0)an.ph+=1;const L=sample(wk,an.ph*wk.n/wk.fps,PC,K/wk.leg);if(wr>0)mix(L,sample(rn,an.ph*rn.n/rn.fps,PD2,K/rn.leg),wr);if(ws>0)mix(L,sample(sp,an.ph*sp.n/sp.fps,PD2,K/sp.leg),ws);mix(B,L,lw);con=(ws>0.5?sp:wr>0.5?rn:wk).con;}
+    an.ph=(an.ph+(o.back?-1:1)*v*dt/(nS*k*adj))%1;if(an.ph<0)an.ph+=1;const L=sample(wk,an.ph*wk.n/wk.fps,PC,K/wk.leg);if(wr>0)mix(L,sample(rn,an.ph*rn.n/rn.fps,PD2,K/rn.leg),wr);if(ws>0)mix(L,sample(sp,an.ph*sp.n/sp.fps,PD2,K/sp.leg),ws);mix(B,L,lw);an.rn=wr*(1-ws);con=(ws>0.5?sp:wr>0.5?rn:wk).con;}
   if(o.hail){const c=clipOf(an,"wave"),L=c.n/c.fps;mix(B,sample(c,an.t%L,PD2,1),0.9*o.hail,10,14);}   // one arm says "a little room, please" while the legs walk on
   const se=ss(o.sit||0);if(se>0){const sc=clipOf(an,an.id==="idleA"?"sit":"sitB"),Q=sample(sc,an.t,PC,K/sc.leg);if(o.act==="text")mix(Q,sample(clipOf(an,"text"),an.t,PD2,1),1,1,14);mix(B,Q,se);}
   // forward kinematics in the person's own frame
@@ -83,7 +83,7 @@ function pose(S,an,o,dt){const m=an.m,K=m.leg,F=S.fk;an.t+=dt;const fresh=S.t-an
     // heel, ball, toe tip seen from the ankle (person's frame)
     qrot(HE,0,GQ,aB*4,m.sole[s*3],0,1);qrot(BA,0,GQ,tB*4,m.sole[s*3+1],0,1);qrot(TI,0,GQ,tB*4,m.sole[s*3+2],0,1);const jx=GP[tB*3]-ax,jy=GP[tB*3+1]-ay,jz=GP[tB*3+2]-az;BA[0]+=jx;BA[1]+=jy;BA[2]+=jz;TI[0]+=jx;TI[1]+=jy;TI[2]+=jz;
     const low=Math.min(HE[1],BA[1],TI[1])+ay,wx=o.x+(ax*cy+(az+dz)*sy)*sz,wz=o.z+(-ax*sy+(az+dz)*cy)*sz;   // where the clip wants this ankle, in the city
-    let want,cl=0;if(lw>0.5&&con){const c=con[s];let d=an.ph-c[0];d-=Math.floor(d);want=d<c[1];if(!want)cl=0.026*Math.sin(Math.PI*(d-c[1])/(1-c[1]));}else want=lw<0.35||f.on;
+    let want,cl=0;if(lw>0.5&&con){const c=con[s];let d=an.ph-c[0];d-=Math.floor(d);want=d<c[1];if(!want){const u=Math.sin(Math.PI*(d-c[1])/(1-c[1]));cl=o.me&&m.sex==="f"?(0.045+0.05*(an.rn||0))*Math.pow(Math.max(0,u),0.5):0.026*u;}}else want=lw<0.35||f.on;
     if(fresh){f.on=false;f.ox=f.oz=f.oy=0;f.step=0;f.gy=ground(S,wx,wz);f.c=1;}
     let px,pz,yo=0,lift=0;const piv=(v,yo,k)=>{const c=Math.cos(o.yaw+yo),n=Math.sin(o.yaw+yo);return k?(-v[0]*n+v[2]*c)*sz:(v[0]*c+v[2]*n)*sz;},pin=(x,z,yo)=>{f.pv=BA[1]<=HE[1]+0.004?1:0;const v=f.pv?BA:HE;f.lx=x+piv(v,yo,0);f.lz=z+piv(v,yo,1);f.yaw=o.yaw+yo;f.on=true;};
     if(f.step>0){// a small step on the spot: to turn, or to settle after stopping
