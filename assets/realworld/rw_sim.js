@@ -262,6 +262,7 @@ function cruiseStep(W,car,spec,mode,dt){car.cT=(car.cT||0)-dt;if(car.cT<=0||!car
     if(n.E&&n.d<=n.E.hw+0.5){let b=null;const P=n.E.pts;for(let i=0;i<P.length-1;i++){const r=dSeg(car.x,car.z,P[i][0],P[i][1],P[i+1][0],P[i+1][1]);if(!b||r.d<b.d)b={d:r.d,i};}const x=P[b.i+1][0]-P[b.i][0],z=P[b.i+1][1]-P[b.i][1];k=Math.abs((x*fx+z*fz)/(Math.hypot(x,z)||1))<0.75?car.ck||n.E.cls:n.E.cls;}
     else k="off";
     if(W.ramps)for(const R of W.ramps){const dx=car.x-R.x,dz=car.z-R.z,l=dx*R.sx+dz*R.cz;if(l>-62&&l<R.len+2&&Math.abs(dx*R.cz-dz*R.sx)<R.w/2+1.5&&fx*R.sx+fz*R.cz>0.8)k="ramp";}
+    if(W.dz&&W.dz.inLot(car.x,car.z,0))k="ramp";/* the drift lot: 46 mph, like the run-up to a ramp */
     if(!car.ck||k===car.ck){car.ck=k;car.cn=0;}else if((car.cn=(car.cn||0)+1)>=(k==="off"?6:k==="ramp"?1:4)){car.ck=k;car.cn=0;}}
   const t=ms(capMph(spec,mode,car.ck));car.ez=car.vc==null?TOWN.ease:clamp((car.vc-t)*0.12,TOWN.ease,5);car.vc=car.vc==null||car.vc<=t?t:Math.max(t,Math.min(car.vc,Math.max(t,Math.abs(car.v)))-car.ez*dt);return car.vc;}
 function limTol(car,cls){return car.real?Math.max(OVER,(car.vc||0)*MPH-LIMIT[cls])+3:cls==="hwy"?15:9;}   // how far over the sign before anybody says so: never at a speed the game itself allows
@@ -318,7 +319,7 @@ function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;l
   return ev;}
 /* ---------- DRIFT (job 1227-1931). A slide layer on top of the driving model: car.sl is there only from the press of DRIFT until the slide is over, and nothing here runs without inp.drift or car.sl, so a drive without the button is the same to the last digit.
    car.v stays the whole speed. sl.b = nose minus the way the car goes (rad), sl.r = turn rate of the body, sl.lock = the locked rear wheels 0..1. inp.dhk = driving help 0..1: more help = smaller biggest angle, faster catch, no spin.
-   Ideas (tyre slip per axle, rear lock, load moving forward, counter-steer room) adapted from Fuji Drift, driving.ts, MIT, Copyright (c) 2026 Diffusion Studio Inc.; the notice is in SOURCES.md. ---------- */
+   Ideas (tyre slip per axle, rear lock, load moving forward, counter-steer room) adapted from driving.ts of a free drift game (MIT, Copyright (c) 2026 Diffusion Studio Inc.); name and full notice in SOURCES.md. ---------- */
 const SL={v0:6.7,vEnd:3.2,half:1.35,grip:13.5,kF:9,kR:9,fall:0.10,lockR:0.80,yaw:0.93,damp:1.65,scrub:0.42,push:5,max:[1.02,0.60],net:[0.32,1],hold:[0,5.5],cs:[0.25,1.1],road:9,keep:[0.12,0.5]};
 const slSm=(v,a,b)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);},slMix=(a,b,k)=>a+(b-a)*k;
 /* one press = one start; a press while going straight waits for the steering */

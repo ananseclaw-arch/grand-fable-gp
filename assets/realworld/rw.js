@@ -306,9 +306,9 @@ RW.model=id=>loadModel(id).then(src=>src&&S?buildCarModel(S,id,src):null);RW.dis
 function setCarModel(S,m){if(S.cm){if(window.RWL)RWL.drop(S.cm);S.scene.remove(S.cm.g);disposeObj(S.cm.g);}S.cm=m;S.scene.add(m.g);}
 function poseCar(S,dt){const m=S.cm,c=S.car;if(!m)return;const spec=RWS.RW_CARS[c.id];m.g.position.set(c.x,c.y+(S.cLift||0),c.z);m.g.rotation.order="YXZ";m.g.rotation.set(-c.pitch,c.yaw,0);
   // body springs: roll with lateral accel (SUV rolls more), pitch with longitudinal accel
-  const ax=((c.v-(S.pv||0))/Math.max(dt,1e-3));S.pv=c.v;const lat=c.yawRate*c.v;const tr=Math.max(-0.06,Math.min(0.06,-lat*0.0042*spec.roll)),tp=Math.max(-0.03,Math.min(0.03,-ax*0.0028*spec.roll));
+  const ax=((c.v-(S.pv||0))/Math.max(dt,1e-3));S.pv=c.v;const lat=(c.sl?c.sl.xr:c.yawRate)*c.v;const tr=Math.max(-0.06,Math.min(0.06,-lat*0.0042*spec.roll)),tp=Math.max(-0.03,Math.min(0.03,-ax*0.0028*spec.roll));
   m.rv+=((tr-m.roll)*60-m.rv*9)*dt;m.roll+=m.rv*dt;m.pv+=((tp-m.pitch)*55-m.pv*9)*dt;m.pitch+=m.pv*dt;if(m.body){m.body.rotation.z=m.roll;m.body.rotation.x=m.pitch;}
-  const lock=0.6*RWS.steerLock(Math.abs(c.v)*2.237);const gd=c.guide&&c.guide.lvl===2&&c.guide.k>0.2&&c.v>0.6?Math.atan(c.yawRate*spec.wb/c.v)/0.8:null;S.gs=(S.gs||0)+((gd==null?0:gd)-(S.gs||0))*Math.min(1,dt*10);m.steers.forEach(h=>h.rotation.y=gd==null?c.steer*lock*0.8:Math.max(-0.55,Math.min(0.55,S.gs)));m.wheels.forEach(w=>w.rotation.x+=c.v*dt/(w.userData.rad||0.35));
+  const lock=0.6*RWS.steerLock(Math.abs(c.v)*2.237);const gd=c.guide&&c.guide.lvl===2&&c.guide.k>0.2&&c.v>0.6?Math.atan(c.yawRate*spec.wb/c.v)/0.8:null;S.gs=(S.gs||0)+((gd==null?0:gd)-(S.gs||0))*Math.min(1,dt*10);m.steers.forEach(h=>h.rotation.y=c.sl?Math.max(-0.6,Math.min(0.6,c.sl.de||0)):gd==null?c.steer*lock*0.8:Math.max(-0.55,Math.min(0.55,S.gs)));m.wheels.forEach(w=>w.rotation.x+=c.v*dt/(w.userData.rad||0.35));
   const G=m.glb;if(G){G.glow+=((c.brakeOn||S.mode==="walk"?1:0)-G.glow)*(1-Math.exp(-dt*(c.brakeOn?24:10)));const haz=S.mode==="walk"?(Math.sin(S.t*4)>0?1:0.15):G.glow;
     G.glows.forEach(s=>{const v=haz>0.03;s.visible=v;if(v)s.material.opacity=Math.min(1,haz);});
     if(G.real){m.tailMat.emissive.setRGB(0.52+1.8*haz,0.004+0.32*haz,0.003+0.09*haz);m.tlens.emissive.setRGB(0.36+1.5*haz,0.002+0.17*haz,0.002+0.045*haz);m.tailMat.emissiveIntensity=m.tlens.emissiveIntensity=1;}
@@ -317,17 +317,21 @@ function poseCar(S,dt){const m=S.cm,c=S.car;if(!m)return;const spec=RWS.RW_CARS[
   if(m.bk)RWMO.pose(S,dt);}
 
 /* ---------- camera ---------- */
+/* the camera in a slide (job 1227-1931): it looks where the car GOES, not where the nose points. dk = how far that is from the nose. During the slide it follows the slide angle, which starts at 0,
+   so nothing jumps; afterwards the rest fades out in about a third of a second. Without a slide it is exactly 0 and the camera is the one from before. */
+function camSlide(S,dt){const s=S.car.sl;if(s){if(!S.dkS){S.dkS=1;S.dkE=(S.dk||0)+0.95*s.b;S.dkV=0;S.dkB=s.b;}S.dkB+=RWS.angWrap(s.b-S.dkB);}else if(S.dkS){S.dkS=0;S.dkE=RWS.angWrap(S.dk||0);S.dkV=0;}else if(!S.dkE)return S.dk=0;
+  const w=6.5,e=S.dkE,q=(S.dkV+w*e)*dt,x=Math.exp(-w*dt);let n=(e+q)*x;S.dkV=(S.dkV-w*q)*x;const m=2.6*dt;if(Math.abs(n-e)>m){n=e+Math.sign(n-e)*m;S.dkV=0;}if(Math.abs(n)<1e-4)n=0;S.dkE=n;return S.dk=n+(s?-0.95*S.dkB:0);}
 function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==="walk"){const w=S.walk;S.cy=S.cy==null?w.yaw:S.cy;if(!S.camDrag&&w.v>0.3)S.cy+=RWS.angWrap(w.yaw-S.cy)*Math.min(1,dt*1.6);if(window.RWMO&&RWMO.cam(S,dt))return;
     const d=window.RWHD?RWHD.camD(S,4.6,dt):4.6,h=2.1,tx=w.x-Math.sin(S.cy)*d,tz=w.z-Math.cos(S.cy)*d,ty=w.y+h;const k=1-Math.exp(-dt*(S.blend>0?3:8));cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     if(d<4.6||window.RWHD&&RWHD.camBad(S,cam.position)){if(d<4.6?Math.hypot(cam.position.x-w.x,cam.position.z-w.z)>d+0.05:1){cam.position.x=tx;cam.position.z=tz;}}else{const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.4);cam.position.x+=p.px;cam.position.z+=p.pz;}cam.lookAt(w.x,w.y+1.25,w.z);cam.fov+=(58-cam.fov)*Math.min(1,dt*3);cam.updateProjectionMatrix();return;}
   const spec=RWS.RW_CARS[c.id],mph=Math.abs(c.v)*2.237,mode=S.camMode;const cfg=mode==="far"?{d:spec.cam.d*1.6,h:spec.cam.h*1.5,look:spec.cam.look}:mode==="hood"?{d:-0.4,h:(S.cm&&S.cm.S?1.25:1.3)+(c.id==="suv"?0.35:0),look:1.2}:spec.cam;
-  S.rk=(S.rk||0)+((c.rev?1:0)-(S.rk||0))*Math.min(1,dt*3.2);const rk=S.rk,back=1-2*rk;S.cy=S.cy==null?c.yaw:S.cy;S.cy+=RWS.angWrap(c.yaw-S.cy)*Math.min(1,dt*(mode==="hood"?30:4.2));
+  S.rk=(S.rk||0)+((c.rev?1:0)-(S.rk||0))*Math.min(1,dt*3.2);const rk=S.rk,back=1-2*rk;const dk=camSlide(S,dt),ly=c.yaw+(mode==="hood"?0.6*dk:dk);S.cy=S.cy==null?c.yaw:S.cy;S.cy+=RWS.angWrap(c.yaw+dk-S.cy)*Math.min(1,dt*(mode==="hood"?30:4.2));
   const d=cfg.d*(1+0.3*rk);let tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h*(1+0.55*rk);
   if(S.Q&&mode!=="hood"){const J=RWQV.cam(S,dt);if(J){const wd=cam.aspect>1?5:2.4;tx+=Math.cos(S.cy)*wd*J;tz-=Math.sin(S.cy)*wd*J;ty+=((cam.aspect>1?1.5:2.3)-ty)*J;}}
-  if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(c.yaw)*30,c.y+cfg.h-0.6,c.z+Math.cos(c.yaw)*30);}
+  if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(ly)*30,c.y+cfg.h-0.6,c.z+Math.cos(ly)*30);}
   else{const k=1-Math.exp(-dt*9),mx=S.camX==null?0:c.x-S.camX,mz=S.camX==null?0:c.z-S.camZ;if(Math.abs(mx)<6&&Math.abs(mz)<6){cam.position.x+=mx;cam.position.z+=mz;}cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.6);cam.position.x+=p.px;cam.position.z+=p.pz;
-    cam.lookAt(c.x+Math.sin(c.yaw)*4*back,c.y+cfg.look,c.z+Math.cos(c.yaw)*4*back);}
+    cam.lookAt(c.x+Math.sin(ly)*4*back,c.y+cfg.look,c.z+Math.cos(ly)*4*back);}
   S.camX=c.x;S.camZ=c.z;if(cam.fov!==60){cam.fov+=(60-cam.fov)*Math.min(1,dt*3);if(Math.abs(cam.fov-60)<0.05)cam.fov=60;cam.updateProjectionMatrix();}}
 
 /* ---------- light glow + top-speed edge blur (job 1223-0626, city only) ----------
