@@ -319,7 +319,23 @@ function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;l
   return ev;}
 /* ---------- DRIFT (job 1227-1931). A slide layer on top of the driving model: car.sl is there only from the press of DRIFT until the slide is over, and nothing here runs without inp.drift or car.sl, so a drive without the button is the same to the last digit.
    car.v stays the whole speed. sl.b = nose minus the way the car goes (rad), sl.r = turn rate of the body, sl.lock = the locked rear wheels 0..1. inp.dhk = driving help 0..1: more help = smaller biggest angle, faster catch, no spin.
-   Ideas (tyre slip per axle, rear lock, load moving forward, counter-steer room) adapted from driving.ts of a free drift game (MIT, Copyright (c) 2026 Diffusion Studio Inc.); name and full notice in SOURCES.md. ---------- */
+   Ideas (tyre slip per axle, rear lock, load moving forward, counter-steer room) adapted from driving.ts of a free drift game (MIT, Copyright (c) 2026 Diffusion Studio Inc.); its notice:
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+   ---------- */
 const SL={v0:6.7,vEnd:3.2,half:1.35,grip:13.5,kF:9,kR:9,fall:0.10,lockR:0.80,yaw:0.93,damp:1.65,scrub:0.42,push:5,max:[1.02,0.60],net:[0.32,1],hold:[0,5.5],cs:[0.25,1.1],road:9,keep:[0.12,0.5]};
 const slSm=(v,a,b)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);},slMix=(a,b,k)=>a+(b-a)*k;
 /* one press = one start; a press while going straight waits for the steering */

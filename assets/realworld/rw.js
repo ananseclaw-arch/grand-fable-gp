@@ -331,7 +331,7 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
   if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(ly)*30,c.y+cfg.h-0.6,c.z+Math.cos(ly)*30);}
   else{const k=1-Math.exp(-dt*9),mx=S.camX==null?0:c.x-S.camX,mz=S.camX==null?0:c.z-S.camZ;if(Math.abs(mx)<6&&Math.abs(mz)<6){cam.position.x+=mx;cam.position.z+=mz;}cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.6);cam.position.x+=p.px;cam.position.z+=p.pz;
-    cam.lookAt(c.x+Math.sin(ly)*4*back,c.y+cfg.look,c.z+Math.cos(ly)*4*back);}
+    const la=dk?4-3.2*Math.min(1,Math.abs(dk)/0.45):4;/* sideways: look nearer to the car, so it stays in the middle of a narrow screen */cam.lookAt(c.x+Math.sin(ly)*la*back,c.y+cfg.look,c.z+Math.cos(ly)*la*back);}
   S.camX=c.x;S.camZ=c.z;if(cam.fov!==60){cam.fov+=(60-cam.fov)*Math.min(1,dt*3);if(Math.abs(cam.fov-60)<0.05)cam.fov=60;cam.updateProjectionMatrix();}}
 
 /* ---------- light glow + top-speed edge blur (job 1223-0626, city only) ----------
