@@ -8,6 +8,6 @@
    leave = 1: the X leaves the city and goes back to the game's own menu. resume = 1: also remember the place when the app is put away. */
 (function(G){
 const V={id:"kids",name:"Kids Real World",def:{dh:2,wheel:false,real:true},tasks:{tasks:1,adv:1,explore:1,places:1,driver:1,rewards:1,wash:1,stickers:1},
- on:{gps:1,money:1,bikes:1,night:1,interiors:1,town:1,cockpit:0,track:1,hero:1,first:1,guards:1,home:1},files:["rw_story.js","rw_hero_sim.js","rw_act_hoops.js","rw_act_beat.js","rw_hero_kids.js","rw_hero_draw.js","rw_hero.js","rw_first.js","rw_guard_sim.js","rw_guard.js","rw_home_sim.js","rw_home.js","rw_home_rooms.js","rw_home_pool.js","rw_track_words.js","rw_track_sim.js","rw_track_draw.js","rw_track.js"],leave:1,resume:0};
+ on:{gps:1,money:1,bikes:1,night:1,interiors:1,town:1,cockpit:0,track:1,hero:1,first:1,guards:1,home:1,walkin:1},files:["rw_story.js","rw_hero_sim.js","rw_act_hoops.js","rw_act_beat.js","rw_hero_kids.js","rw_hero_draw.js","rw_hero.js","rw_first.js","rw_guard_sim.js","rw_guard.js","rw_home_sim.js","rw_home.js","rw_home_rooms.js","rw_home_pool.js","rw_in_sim.js","rw_in.js","rw_in_rooms.js","rw_kidhall.js","rw_track_words.js","rw_track_sim.js","rw_track_draw.js","rw_track.js"],leave:1,resume:0};
 G.RW_VER=V;if(typeof module!=="undefined")module.exports=V;
 })(typeof window!=="undefined"?window:globalThis);
