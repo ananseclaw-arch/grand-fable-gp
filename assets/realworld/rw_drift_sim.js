@@ -30,11 +30,14 @@ D.inWay=(x,z,m)=>{m=m||0;return x>=D.way[0]-m&&x<=D.way[2]+m&&z>D.way[1]-m&&z<D.
 D.walls=(()=>{const[a,b,c,d]=D.lot,g=D.way,w=(z0,z1)=>[a+0.2,(z0+z1)/2,0.2,(z1-z0)/2];return[w(b,g[1]-0.6),w(g[3]+0.6,d),[c-0.2,(b+d)/2,0.2,(d-b)/2],[(a+c)/2,b+0.2,(c-a)/2,0.2],[(a+c)/2,d-0.2,(c-a)/2,0.2]];})();
 /* soft cones: a small ring in the middle of each half, and a pair at the way in. They fall over and never stop the car */
 D.cones=D.rings.flatMap(q=>[0,1,2,3,4,5,6,7].map(i=>[q[0]+Math.cos(i*Math.PI/4)*5,q[1]+Math.sin(i*Math.PI/4)*5])).concat([[1220,-198],[1220,-182]]);
+/* street lamps behind the low walls, looking in [x, z, yaw]: they show the edge at night. Same pool as the lamps of the city */
+D.lamps=[-200,-150,-100].flatMap(z=>[[1316.6,z,-Math.PI/2],[1215.2,z===-200?-206:z,Math.PI/2]]).concat([1241,1291].flatMap(x=>[[x,-225.6,0],[x,-74.4,Math.PI]]));
 function plots(W){const keep=(x,z,m)=>D.inLot(x,z,(m||0)+0.4)||D.inWay(x,z,(m||0)+0.6)||Math.hypot(x-D.sign[0],z-D.sign[1])<1.6+(m||0);
  for(const o of W.statics.slice())if(o.t===1&&(o.tag==="tree"||o.tag==="pole"||o.tag==="prop"||o.tag==="bin")&&keep(o.x,o.z,0.3)&&!(W.sigHeads||[]).some(h=>h.px===o.x&&h.pz===o.z))R.rmStatic(W,o);
  W.furn=W.furn.filter(f=>f.far||!keep(f.x,f.z,0.3));W.reserve.push(keep);
  for(const b of D.walls)W.addBox(b[0],b[1],b[2],b[3],0,"dz");W.addBox(D.sign[0],D.sign[1],0.2,0.9,0,"dz");
  for(const c of D.cones){const f={k:"cone",x:c[0],z:c[1],yaw:0,d:"drift",wk:1};W.extraF.push(f);R.addSoft(W,f,0.2);}
+ for(const l of D.lamps){W.furn.push({k:"lamp",x:l[0],z:l[1],yaw:l[2],d:"park"});W.addCirc(l[0],l[1],0.22,"dz");}
  const y0=W.yard;W.yard=(x,z)=>{const y=y0&&y0(x,z);if(y)return y;if(x<1203||x>1317||z<-226||z>-74)return null;return D.inLot(x,z,0)||D.inWay(x,z,0)?"road":null;};W.dz=D;}
 /* ---------- 60 seconds in the lot ---------- */
 const medal=p=>{let m=0;for(const q of D.MEDAL)if(p>=q)m++;return m;};
