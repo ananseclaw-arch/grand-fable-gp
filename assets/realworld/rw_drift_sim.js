@@ -23,7 +23,7 @@ const int=(v,b)=>typeof v==="number"&&isFinite(v)?Math.max(0,Math.min(b,Math.flo
 function cleanSave(o){o=o&&typeof o==="object"&&!Array.isArray(o)?o:{};return{v:1,b:int(o.b,1e7),t:int(o.t,1e7),m:int(o.m,3),n:int(o.n,1e6)};}
 
 /* ---------- the drift lot: the empty grass across 6 East Avenue from the race track ---------- */
-const D={lot:[1216,-225,1316,-75],way:[1203.7,-196,1216,-184],lane:[1201.85,-190],x:1266,z:-150,rings:[[1266,-185],[1266,-115]],r:35,sign:[1214.2,-181],T:60,MEDAL:[6000,8000,12000]};
+const D={lot:[1216,-225,1316,-75],way:[1203.7,-196,1216,-184],lane:[1201.85,-190],x:1266,z:-150,rings:[[1266,-185],[1266,-115]],r:35,sign:[1214.2,-181],T:60,MEDAL:[4000,7000,9500]};
 D.inLot=(x,z,m)=>{m=m||0;return x>D.lot[0]-m&&x<D.lot[2]+m&&z>D.lot[1]-m&&z<D.lot[3]+m;};
 D.inWay=(x,z,m)=>{m=m||0;return x>=D.way[0]-m&&x<=D.way[2]+m&&z>D.way[1]-m&&z<D.way[3]+m;};
 /* the low walls [x, z, half x, half z]; the gap is the way in. The second gap, on the north side, is where a car that jumped the big ramp (x 1262) rolls out; the third is where 7th Street points at the lot, for whoever misses the corner */

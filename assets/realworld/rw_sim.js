@@ -217,7 +217,7 @@ function knockStep(W,dt,px,pz){if(!W.knocked)return;for(let i=W.knocked.length-1
 /* ---------- the driving model (arcade bicycle, fixed 120 Hz sub-steps) ---------- */
 function steerLock(m){return m<20?1:Math.max(0.12,1-0.88*Math.pow((m-20)/180,0.7));}
 function gripG(m){return m<25?1.45:m>70?1.05:1.45-0.4*(m-25)/45;}
-function newCar(id,x,z,yaw){return{id,x,z,yaw,v:0,steer:0,yawRate:0,rev:false,revT:0,gear:1,rf:0,y:0,pitch:0,stuckT:0,stuck:false,hitCool:0,bumps:0,surf:"road",latA:0,brakeOn:false,dist:0,maxMph:0,dmg:newDamage(),fuel:1,pin:null,trapT:0,dirt:0,sl:null,slW:0};}
+function newCar(id,x,z,yaw){return{id,x,z,yaw,v:0,steer:0,yawRate:0,rev:false,revT:0,gear:1,rf:0,y:0,pitch:0,stuckT:0,stuck:false,hitCool:0,bumps:0,surf:"road",latA:0,brakeOn:false,dist:0,maxMph:0,dmg:newDamage(),fuel:1,pin:null,trapT:0,dirt:0,sl:null,da:null};}
 /* a ramp is a solid block from behind and from the sides; a car that comes in at the low end may drive up it */
 const AIR={vy:5.6,v:ms(85)};   // jumps stay small: about 1.3 s and 50 m at most, whatever the speed
 function rampUse(W,car,spec){const f=[Math.sin(car.yaw),Math.cos(car.yaw)];let R=car.ramp;if(R){const dx=car.x-R.x,dz=car.z-R.z,l=dx*R.sx+dz*R.cz,q=Math.abs(dx*R.cz-dz*R.sx),m=spec.len/2+0.3;if(l<-13||l>R.len+m||q>R.w/2+m)car.ramp=null;}
@@ -251,10 +251,15 @@ const CRUISE={street:LIMIT.street+OVER,art:LIMIT.art+OVER,hwy:LIMIT.hwy+OVER,off
 /* speed modes (job 1227-0049): inp.mode "street" (or none) = the rule above, "sport" = the sign + SPORT.over on city roads and the Ring Road,
    "track" = the car's own top speed on the Ring Road and Sport everywhere else. Coming down from a faster mode is always a gentle ease, never a jolt. */
 const SPORT={over:35,a:4.8,off:28,ramp:46};
-function capMph(spec,mode,k){if(mode==="track"&&k==="hwy")return spec.top;if(mode==="sport"||mode==="track")return LIMIT[k]?LIMIT[k]+SPORT.over:SPORT[k];return CRUISE[k];}
+/* arcade speeds (job 1229-0928), cars only: the sign + over, quicker pick-up (acc), stronger stops. Bikes keep the numbers above */
+const FAST={street:40,sport:60,offS:35,off:40,lot:55,top:1.15,acc:1.5,brake:12,roll:8,wait:11};
+function capMph(spec,mode,k){const bike=!!spec.bike,q=mode==="sport"||mode==="track";if(mode==="track"&&k==="hwy")return bike?spec.top:Math.round(spec.top*FAST.top);
+  if(bike){if(k==="lot")k="ramp";return q?(LIMIT[k]?LIMIT[k]+SPORT.over:SPORT[k]):CRUISE[k];}
+  if(LIMIT[k])return LIMIT[k]+(q?FAST.sport:FAST.street);return k==="off"?(q?FAST.off:FAST.offS):k==="lot"?FAST.lot:46;}
 /* calmer with speed (the player's own steering only): nothing changes below `from`, so street corners turn as before. Bikes start sooner and calm more */
-const CALM={car:{from:55,span:50,cut:0.3},bike:{from:50,span:45,cut:0.4}};
+const CALM={car:{from:35,span:40,cut:0.55},bike:{from:50,span:45,cut:0.4}};
 const fastMode=car=>car.sm==="sport"||car.sm==="track";   // the new stability belongs to the faster modes: Street drives exactly as before
+const calmFast=m=>1-0.3*clamp((m-55)/50,0,1);   // the calming the driving help itself keeps, as before
 function calmAt(spec,m){const C=spec.bike?CALM.bike:CALM.car;return 1-C.cut*clamp((m-C.from)/C.span,0,1);}
 const GEARS=[0,42,76,110,145,180,215,248,999],GEARS_TOWN=[0,11,20,30,41,54,68,82,999];
 /* the speed that counts here. Crossing another road, or a moment on the kerb, changes nothing; a slower road eases the speed down (vc) */
@@ -262,31 +267,31 @@ function cruiseStep(W,car,spec,mode,dt){car.cT=(car.cT||0)-dt;if(car.cT<=0||!car
     if(n.E&&n.d<=n.E.hw+0.5){let b=null;const P=n.E.pts;for(let i=0;i<P.length-1;i++){const r=dSeg(car.x,car.z,P[i][0],P[i][1],P[i+1][0],P[i+1][1]);if(!b||r.d<b.d)b={d:r.d,i};}const x=P[b.i+1][0]-P[b.i][0],z=P[b.i+1][1]-P[b.i][1];k=Math.abs((x*fx+z*fz)/(Math.hypot(x,z)||1))<0.75?car.ck||n.E.cls:n.E.cls;}
     else k="off";
     if(W.ramps)for(const R of W.ramps){const dx=car.x-R.x,dz=car.z-R.z,l=dx*R.sx+dz*R.cz;if(l>-62&&l<R.len+2&&Math.abs(dx*R.cz-dz*R.sx)<R.w/2+1.5&&fx*R.sx+fz*R.cz>0.8)k="ramp";}
-    if(W.dz&&W.dz.inLot(car.x,car.z,0))k="ramp";/* the drift lot: 46 mph, like the run-up to a ramp */
-    if(!car.ck||k===car.ck){car.ck=k;car.cn=0;}else if((car.cn=(car.cn||0)+1)>=(k==="off"?6:k==="ramp"?1:4)){car.ck=k;car.cn=0;}}
+    if(W.dz&&W.dz.inLot(car.x,car.z,0))k="lot";/* the drift lot */
+    if(!car.ck||k===car.ck){car.ck=k;car.cn=0;}else if((car.cn=(car.cn||0)+1)>=(k==="off"?6:k==="ramp"||k==="lot"?1:4)){car.ck=k;car.cn=0;}}
   const t=ms(capMph(spec,mode,car.ck));car.ez=car.vc==null?TOWN.ease:clamp((car.vc-t)*0.12,TOWN.ease,5);car.vc=car.vc==null||car.vc<=t?t:Math.max(t,Math.min(car.vc,Math.max(t,Math.abs(car.v)))-car.ez*dt);return car.vc;}
 function limTol(car,cls){return car.real?Math.max(OVER,(car.vc||0)*MPH-LIMIT[cls])+3:cls==="hwy"?15:9;}   // how far over the sign before anybody says so: never at a speed the game itself allows
 function holdStep(W,car,inp,dt,E){const sp=Math.abs(car.v),real=!!inp.real,go=E.brk>0.05?0:E.gas>0.05?1:E.rev>0.05?-1:0,back=go*car.v<0;car.revT=0;
   if(back)car.gw=0.2;else if(car.gw>0)car.gw-=dt;const wait=go&&(back||(car.gw||0)>0),stop=E.brk>0.05;
-  const q=car.sm==="sport"||car.sm==="track",want=stop?(real?TOWN.brake+(q?0.05*sp:0):10.8)*E.brk*(E.g<1?0.8:1):wait?7.6+(q?0.08:0.05)*sp:!go?TOWN.roll+(real?q?0.022*sp:0:0.02*sp):0,rate=stop?28:wait?24:14;   // faster modes brake harder the faster it goes; Street as before
+  const q=car.sm==="sport"||car.sm==="track",F=E.car,want=stop?(real?(F?FAST.brake:TOWN.brake)+(q?0.05*sp:0):10.8)*E.brk*(E.g<1?0.8:1):wait?(F&&real?FAST.wait:7.6)+(q?0.08:0.05)*sp:!go?(F&&real?FAST.roll:TOWN.roll)+(real?q?0.022*sp:0:0.02*sp):0,rate=stop?(F&&real?40:28):wait?(F&&real?32:24):14;   // faster modes brake harder the faster it goes; Street as before
   car.bk=want>0?Math.min(want,(car.bk||0)+rate*dt):0;car.pw=go&&!wait?Math.min(1,(car.pw||0)+dt*(real?2.6:60)):0;if(want>0&&sp>0.05)car.brakeOn=true;
   let aid=car.v>=0&&!stop&&go>=0?car.aidA==null?99:car.aidA:99;car.aidNow=0;
   if(want>0){let d=car.bk*E.slip*Math.min(1,0.3+sp*(go||stop?0.45:0.3));if(-aid>d){d=-aid;car.brakeOn=true;car.aidNow=1;}car.v-=Math.sign(car.v)*Math.min(sp,d*dt);}
   else if(go<0){car.v=Math.max(-ms(real?TOWN.back:15),car.v-3.0*E.rev*car.pw*dt);}
-  else{let a;if(real){const vt=Math.min(car.vc,E.vt/1.02)*E.hurt;if(car.v>vt*1.01)a=-Math.min(car.ez||TOWN.ease,0.4+(car.v-vt)*1.2);else if(car.sm==="track"&&car.ck==="hwy")a=E.a0*E.gas*car.pw*(1-Math.pow(Math.max(0,car.v)/vt,6));else a=E.aT*(car.sm==="sport"||car.sm==="track"?SPORT.a/TOWN.a:1)*(car.ck==="ramp"?1.5:1)*car.pw*(E.gas-Math.pow(Math.max(0,car.v)/vt,5));}
+  else{let a;if(real){const Gc=car.guide,j=Gc&&Gc.on&&Gc.J&&Gc.J[0],bend=Gc&&Gc.on&&(Math.abs(Gc.he||0)>0.08||(car.aidA!=null&&car.aidA<6)||j&&j.a-Gc.s<80&&Gc.s<j.b+20),acc=E.car&&!bend?FAST.acc:1;/* quick on the straight; through a guided corner the pick-up is the old one, so the car does not run wide into traffic */const vt=Math.min(car.vc,E.vt/1.02)*E.hurt;if(car.v>vt*1.01)a=-Math.min(car.ez||TOWN.ease,0.4+(car.v-vt)*1.2);else if(car.sm==="track"&&car.ck==="hwy")a=E.a0*acc*E.gas*car.pw*(1-Math.pow(Math.max(0,car.v)/vt,6));else a=E.aT*acc*(car.sm==="sport"||car.sm==="track"?SPORT.a/TOWN.a:1)*(car.ck==="ramp"||car.ck==="lot"?1.5:1)*car.pw*(E.gas-Math.pow(Math.max(0,car.v)/vt,5));}
     else a=E.a0*E.gas*(1-Math.pow(Math.max(0,car.v)/E.vt,6));
-    if(E.g<1)a-=1.5+0.004*car.v*car.v;const G=car.guide;if(G){if(G.wc<car.v)a=Math.min(a,-Math.min(7,(car.v-G.wc)*3+1));else if(G.wc<90)a=Math.min(a,(G.wc-car.v)*3);if(G.acc<a){a=G.acc;if(a<-1||car.v<0.3)car.brakeOn=true;}}if(aid<a){if(aid<a-0.6)car.aidNow=1;a=aid;if(a<-1||car.v<0.3)car.brakeOn=true;}car.v=Math.max(0,car.v+a*dt);}
+    if(E.g<1)a-=1.5+0.004*car.v*car.v;const G=car.guide;if(G){if(G.wc<car.v)a=Math.min(a,-Math.min(E.car?11:7,(car.v-G.wc)*3+1));else if(G.wc<90)a=Math.min(a,(G.wc-car.v)*3);if(G.acc<a){a=G.acc;if(a<-1||car.v<0.3)car.brakeOn=true;}}if(aid<a){if(aid<a-0.6)car.aidNow=1;a=aid;if(a<-1||car.v<0.3)car.brakeOn=true;}car.v=Math.max(0,car.v+a*dt);}
   if(car.v>E.top)car.v=E.soft?Math.max(E.top,car.v-7*dt):E.top;car.rev=car.v<-0.01||(go<0&&!wait&&car.v<=0.05);}
 /* ---------- brake help (job 1224-0949): how fast may the car speed up, or how hard must it slow, so that it does not run into the car ahead? (car.aidA, m/s^2) ----------
    Looks along the line the wheel is steering, so turning out to pass frees the car at once. Cars in the other lanes and parked cars are not looked at.
    Never touches the steering, never works in reverse, and a car that has been held still may always creep round. */
-const AID={T:0.9,s0:2.1,a:3.5,b:3.4,max:9,creep:1.5};
+const AID={T:0.9,s0:2.1,a:3.5,b:3.4,max:9,maxCar:13,creep:1.5};
 function aidStep(W,car,spec,inp,TR,dt){const v=car.v;let lim=99,who=null;if(!TR||v<-0.05||car.air||inp.rev>0.05&&!(inp.gas>0.05)&&v<0.3){car.aidA=99;car.aidHold=0;car.aidWho=null;return;}
   const fx=Math.sin(car.yaw),fz=Math.cos(car.yaw),st=clamp(inp.steer||0,-1,1),m=v*MPH,R=Math.min(330,v*v/9+v*1.3+11),near=[];
   for(const c of TR.cars){const dx=c.x-car.x,dz=c.z-car.z,al=dx*fx+dz*fz;if(al<-1||al>R+c.len||Math.abs(dx*fz-dz*fx)>R*0.6+9)continue;near.push(c);}
   if(near.length){
     // the line ahead: a quarter second as the car turns now, then as the wheel asks
-    const u=Math.max(3,v),mu=u*MPH,lock=0.6*steerLock(mu),full=Math.min(u*Math.tan(lock)/wbAt(spec,mu),gripG(mu)*GRAV/u*(0.92-0.22*clamp((mu-25)/75,0,1)),1.2),k1=-0+Math.sign(st)*feelCurve(Math.abs(st),mu,inp.feel==null?2:inp.feel)*full*(fastMode(car)?calmAt(spec,mu):1)/u,k0=v>2?car.yawRate/v:k1,step=Math.max(1,v/14),pts=[];
+    const u=Math.max(3,v),mu=u*MPH,lock=0.6*steerLock(mu),full=Math.min(u*Math.tan(lock)/wbAt(spec,mu),gripG(mu)*GRAV/u*(0.92-0.22*clamp((mu-25)/75,0,1)),1.2),k1=-0+Math.sign(st)*feelCurve(Math.abs(st),mu,inp.feel==null?2:inp.feel)*full*(!spec.bike||fastMode(car)?calmAt(spec,mu):1)/u,k0=v>2?car.yawRate/v:k1,step=Math.max(1,v/14),pts=[];
     const Gd=car.guide&&car.guide.on?car.guide:null;if(Gd)pts.push(...guidePts(Gd,R,step));let x=car.x,z=car.z,y=car.yaw;if(!Gd)for(let s=0;s<=R;s+=step){pts.push([x,z,s]);const k=s<v*0.25?k0:k1;if(Math.abs(y-car.yaw)<1.7)y+=k*step;x+=Math.sin(y)*step;z+=Math.cos(y)*step;}
     if((car.laneT=(car.laneT||0)-dt)<=0){car.laneT=0.1;const q=nearestLanePoint(W,car.x,car.z);car.lane=q&&q.d<1.5&&Math.cos(q.yaw-car.yaw)>0.94?q:null;}
     const L=Gd?Gd.J[0]&&Gd.s<Gd.J[0].line&&Gd.s+Gd.s0>0?(q=>({L:Gd.L,s:Gd.s+Gd.s0,x:car.x,z:car.z,yaw:q}))(Math.atan2(pathAt(Gd.P,Gd.s).dx,pathAt(Gd.P,Gd.s).dz)):null:car.lane&&Math.abs(st)<0.3?car.lane:null,hw=spec.w/2,nose=spec.len/2-hw,face=!Gd&&Math.abs(k1)>0.025?v*0.55+3:v*1.1+6;   // in a corner the line sweeps over cars that wait in the new street: only a really near one counts
@@ -299,10 +304,10 @@ function aidStep(W,car,spec,inp,TR,dt){const v=car.v;let lim=99,who=null;if(!TR|
       else if(v>1.5){const cx=Math.sin(c.yaw)*c.v,cz=Math.cos(c.yaw)*c.v;for(const p of pts){const t=p[2]/v;if(t>2.6)break;if(boxDist(c.x+cx*t,c.z+cz*t,c.yaw,c.len/2+0.4,c.w/2+0.3,p[0]+fx*nose*0.6,p[1]+fz*nose*0.6)<hw){gap=p[2]-nose-0.8;break;}}vl=0;}   // crossing: where both will be
       if(gap==null)continue;const dv=v-vl,g=Math.max(0.15,gap),need=dv>0?dv*dv/(2*Math.max(0.3,g-1.3)):0;let a;
       if(still||cs>0.5){const ss=AID.s0+Math.max(0,v*AID.T+v*dv/(2*Math.sqrt(AID.a*AID.b)));a=AID.a*(1-Math.pow(ss/g,2));if(v<0.3&&g<AID.s0+0.6)a=-1;}else a=need>1.8?-need*1.1:99;
-      if(need>2.6)a=Math.min(a,-need*1.12);a=Math.max(-AID.max,a);if(a<lim){lim=a;who=c;}}}
+      if(need>2.6)a=Math.min(a,-need*1.12);a=Math.max(spec.bike?-AID.max:-AID.maxCar,a);if(a<lim){lim=a;who=c;}}}
   // held still: turning the wheel, or a car that is not just waiting in a queue, lets the car creep on
   if(who&&lim<0.2&&v<0.4&&inp.gas>0.05)car.aidHold=(car.aidHold||0)+dt;else if(!who||v>AID.creep+0.6)car.aidHold=0;
-  if(who&&(car.aidHold||0)>0.25&&v<AID.creep){const q=who.piece&&(who.plan&&who.plan[0]&&!who.res&&who.piece.kind===0&&who.piece.path.len-who.s<16||who.piece.cars.some(o=>o!==who&&o.s>who.s&&o.s-who.s<14&&o.v<1));if(Math.abs(st)>0.3||car.aidHold>(q?20:3.5)&&!(car.guide&&car.guide.on))lim=Math.max(lim,(AID.creep-v)*1.6);}
+  if(who&&(car.aidHold||0)>0.25&&v<AID.creep){const q=who.piece&&(who.plan&&who.plan[0]&&!who.res&&who.piece.kind===0&&who.piece.path.len-who.s<16||who.piece.cars.some(o=>o!==who&&o.s>who.s&&o.s-who.s<14&&o.v<1));if(Math.abs(st)>0.3||car.aidHold>30||car.aidHold>(q?20:3.5)&&!(car.guide&&car.guide.on))lim=Math.max(lim,(AID.creep-v)*1.6);}
   const cur=car.aidA==null||car.aidA>6?Math.min(6,lim<99?AID.a:99):car.aidA;car.aidA=lim>=99&&cur>=6?99:clamp(Math.min(6,lim),cur-32*dt,cur+(who?14:45)*dt);car.aidWho=who;}
 /* in a slide the lane help lets go and the brake help looks where the car is going, not where the nose points */
 function slideAid(W,car,spec,inp,dt){const G=car.guide,y=car.yaw,q=car.yawRate;const s=car.sl;car.yaw=y-s.b;car.yawRate=s.xr;
@@ -310,15 +315,15 @@ function slideAid(W,car,spec,inp,dt){const G=car.guide,y=car.yaw,q=car.yawRate;c
   // with help above 0: slower when a wall is in the way, as outside a slide; the way he goes stays near the road while he holds DRIFT (free near a crossing, where he may want to turn), and is eased along it once he lets go
   if((s.T-=dt)<=0){s.T=0.1;const H=inp.dhk||0;if(G)G.wc=wallAhead(W,car,spec);s.rd=null;s.fr=0;if(H>0&&(car.surf==="road"||car.surf==="deck")){const q=nearestLanePoint(W,car.x,car.z,{yaw:car.yaw});if(q&&q.d<9){const P=q.L.path,a=pathAt(P,Math.min(P.len,q.s+Math.max(8,car.v*0.6))),e=Math.atan2(a.x-car.x,a.z-car.z);if(Math.abs(angWrap(e-car.yaw))<1){s.rd=e;s.fr=P.len-q.s<12+car.v*0.9||q.s<10?1:0;}}}}
   aidStep(W,car,spec,{steer:0,gas:inp.gas,rev:inp.rev,feel:inp.feel},inp.aid,dt);car.yaw=y;car.yawRate=q;}
-function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;let ev=0;if(car.sl&&Math.hypot(car.x-car.sl.x,car.z-car.sl.z)>1.5)car.sl=null;/* somebody put the car somewhere else */car.acc=(car.acc||0)+dt;if(!inp.drift&&car.slW)car.slW=0;if(W.ramps){rampUse(W,car,spec);if(car.air)inp=NOPED;}car.real=!!inp.real;car.sm=inp.mode||null;if(inp.hold){if(inp.real)cruiseStep(W,car,spec,car.sm,dt);if(car.sl)slideAid(W,car,spec,inp,dt);else{guideStep(W,car,spec,inp,dt);aidStep(W,car,spec,inp,inp.aid,dt);}}else{car.aidNow=0;car.guide=null;}
+function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;let ev=0;if(car.da&&!(inp.ad||car.sl))car.da=null;if(car.sl&&Math.hypot(car.x-car.sl.x,car.z-car.sl.z)>1.5)car.sl=null;/* somebody put the car somewhere else */car.acc=(car.acc||0)+dt;if(W.ramps){rampUse(W,car,spec);if(car.air)inp=NOPED;}car.real=!!inp.real;car.sm=inp.mode||null;if(inp.hold){if(inp.real)cruiseStep(W,car,spec,car.sm,dt);if(car.sl)slideAid(W,car,spec,inp,dt);else{guideStep(W,car,spec,inp,dt);aidStep(W,car,spec,inp,inp.aid,dt);}}else{car.aidNow=0;car.guide=null;}
   if(car.sl&&(car.air||car.ramp||car.pin||car.rev||spec.bike))slideEnd(car,"off");
   if(inp.help&&!car.sl){car.helpT=(car.helpT||0)-dt;if(car.helpT<=0){car.helpT=0.1;car.help=car.air?null:laneHelp(W,car);}}else car.help=null;
   while(car.acc>=H){car.acc-=H;ev=Math.max(ev,carSub(W,car,spec,inp,H));}if(car.sl){car.sl.x=car.x;car.sl.z=car.z;}
   // height + pitch from the front/rear axle
   const f=[Math.sin(car.yaw),Math.cos(car.yaw)],h2=spec.wb/2,yf=heightAt(W,car.x+f[0]*h2,car.z+f[1]*h2),yr=heightAt(W,car.x-f[0]*h2,car.z-f[1]*h2);car.y=(yf+yr)/2;car.pitch=Math.atan2(yf-yr,spec.wb);if(W.ramps)airStep(W,car,yf,yr,dt,ev);
   return ev;}
-/* ---------- DRIFT (job 1227-1931). A slide layer on top of the driving model: car.sl is there only from the press of DRIFT until the slide is over, and nothing here runs without inp.drift or car.sl, so a drive without the button is the same to the last digit.
-   car.v stays the whole speed. sl.b = nose minus the way the car goes (rad), sl.r = turn rate of the body, sl.lock = the locked rear wheels 0..1. inp.dhk = driving help 0..1: more help = smaller biggest angle, faster catch, no spin.
+/* ---------- DRIFT (jobs 1227-1931, 1229-0928). It happens by itself: fast, DRIVE held, and a quick firm turn (no button). A slide layer on top of the driving model: car.sl is there only until the slide is over, and it can only start when inp.ad is set.
+   car.v stays the whole speed. sl.b = nose minus the way the car goes (rad), sl.r = turn rate of the body, sl.lock = the loose rear wheels 0..1, sl.D = he is still asking for it. inp.dhk = driving help 0..1: more help = smaller biggest angle, faster catch. No spin at any setting.
    Ideas (tyre slip per axle, rear lock, load moving forward, counter-steer room) adapted from driving.ts of a free drift game (MIT, Copyright (c) 2026 Diffusion Studio Inc.); its notice:
    Permission is hereby granted, free of charge, to any person obtaining a copy
    of this software and associated documentation files (the "Software"), to deal
@@ -336,20 +341,27 @@ function carStep(W,car,inp,dt){const spec=RW_CARS[car.id]||RW_CARS.suv,H=1/120;l
    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
    SOFTWARE.
    ---------- */
-const SL={v0:6.7,vEnd:3.2,half:1.35,grip:13.5,kF:9,kR:9,fall:0.10,lockR:0.80,yaw:0.93,damp:1.65,scrub:0.42,push:5,max:[1.02,0.60],net:[0.32,1],hold:[0,5.5],cs:[0.25,1.1],road:9,keep:[0.12,0.5]};
+const SL={v0:ms(38),vEnd:6,firm:0.75,rest:0.35,quick:0.45,hold:0.4,off:0.5,zig:2,turn:0.75,stay:0.4,lead:0.45,bend:[0.06,0.03],half:1.35,grip:13.5,kF:9,kR:9,fall:0.10,lockR:0.80,yaw:0.93,damp:1.65,scrub:0.16,push:5,max:[1.02,0.60],fastCut:0.3,net:[0.32,1],hold2:[0,5.5],cs:[0.25,1.1],road:9,keep:[0.12,0.5]};
 const slSm=(v,a,b)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);},slMix=(a,b,k)=>a+(b-a)*k;
-/* one press = one start; a press while going straight waits for the steering */
-function slideTry(car,spec,inp){if(car.sl||car.slW||spec.bike||car.air||car.ramp||car.pin||car.rev||car.v<SL.v0||Math.abs(car.steer)<0.12)return;
-  car.slW=1;car.slN=(car.slN||0)+1;car.sl={b:0,r:car.yawRate,lock:0,tr:0,gas:inp.gas>0.05?1:0,t:0,mx:0,out:0,spin:0,ay:0,xr:car.yawRate,idle:0,hit:0,sd:Math.sign(car.steer),T:0,rd:null,x:car.x,z:car.z};}
+/* is he only following the road, or setting a crooked car straight? Both are steering, not a drift */
+function slideRoad(W,car,side){const q=nearestLanePoint(W,car.x,car.z,{yaw:car.yaw});if(!q||q.d>5)return false;const P=q.L.path,a=pathAt(P,q.s),b=pathAt(P,Math.min(P.len,q.s+Math.max(50,car.v*1.8)),{}),h=Math.atan2(a.dx,a.dz),turn=angWrap(Math.atan2(b.dx,b.dz)-h)*side;
+  return turn>SL.bend[0]&&turn<1.2||angWrap(h-car.yaw)*side>SL.bend[1]||P.len-q.s>12+car.v&&((car.x-q.x)*a.dz-(car.z-q.z)*a.dx)*side<-SL.off;}/* off the middle of his lane and steering back to it, with no junction coming: a correction */
+/* what he asks for with the steering. A firm turn counts when it came quickly (from near straight to firm in under SL.quick), is held a moment, and the wheel has really wound on: one flick = one slide */
+function slideAsk(W,car,spec,inp,dt){const A=car.da||(car.da={side:0,rest:0,t:0,used:0,road:0,was:0,wasT:-9,zig:0}),st=clamp(inp.steer||0,-1,1),m=Math.abs(st),side=m<0.05?0:Math.sign(st),firm=m>=SL.firm;
+  if(!car.sl&&m>=SL.firm){if(side!==A.was&&car.simT-A.wasT<SL.zig)A.zig=side;else if(side!==A.zig)A.zig=0;A.was=side;A.wasT=car.simT;}/* a zigzag (firm one way, then firm the other) is setting the car straight, not a drift */if(m<SL.rest||side!==A.side){A.rest=0;A.t=0;A.used=0;A.side=side;}
+  if(m>=SL.rest){if(firm){if(!A.t){A.late=A.rest>SL.quick?1:0;A.road=!car.sl&&slideRoad(W,car,side)?1:0;}A.t+=dt;}else{A.rest+=dt;A.t=0;}}
+  const gas=inp.gas>0.05&&!(inp.brake>0.05)&&!(inp.rev>0.05),ok=inp.ad&&!spec.bike&&!car.air&&!car.ramp&&car.ck!=="ramp"&&!car.pin&&!car.rev&&gas,go=ok&&firm&&!A.late&&A.t>=SL.hold&&Math.abs(car.steer)>=SL.turn&&Math.sign(car.steer)===side;
+  const s=car.sl;if(s){if(go&&side!==s.sd){s.sd=side;A.used=1;car.slN++;}s.D=ok&&side===s.sd&&m>=SL.stay?1:0;return;}
+  if(go&&!A.used&&!A.road&&A.zig!==side&&car.v>=SL.v0){A.used=1;car.slN=(car.slN||0)+1;car.sl={b:0,r:car.yawRate,lock:0,tr:0,t:0,mx:0,out:0,spin:0,ay:0,xr:car.yawRate,hit:0,sd:side,D:1,T:0,rd:null,x:car.x,z:car.z};}}
 /* why: "caught" | "slow" | "hit" | "off". Whatever was still sideways is speed the tyres have rubbed away */
 function slideEnd(car,why){const s=car.sl;if(!s)return;car.sl=null;if(why!=="caught")car.v*=Math.max(0,Math.cos(s.b));car.yawRate=clamp(s.r,-1.2,1.2);car.slLast={t:s.t,mx:s.mx,spin:s.spin,why};}
 const slideYaw=car=>car.sl?car.yaw-car.sl.b:car.yaw;   // the way the car goes
 function slideStep(W,car,spec,inp,g,dt){const s=car.sl;s.t+=dt;
   if(s.hit>0){   // touched something: the nose comes round to the way the car goes, no snap
     s.hit-=dt;s.lock=0;s.r=clamp(-s.b*11,-7,7);s.xr=0;s.b+=s.r*dt;car.yawRate=s.r;car.latA=0;if(s.hit<=0||Math.abs(s.b)<0.03||car.v<1){s.r=0;slideEnd(car,"hit");}return;}
-  const H=clamp(inp.dhk==null?0:inp.dhk,0,1),N=slMix(SL.net[0],SL.net[1],Math.sqrt(H)),v=Math.max(0.1,car.v),D=!!inp.drift,b=s.b;
-  s.lock+=clamp((D?1:0)-s.lock,-6*dt,14*dt);
-  const lim=0.12+0.42/(1+Math.pow(v/9,2)),mxB=slMix(SL.max[0],SL.max[1],H),back=Math.sign(car.steer)!==Math.sign(b)?Math.abs(b):0;
+  const H=clamp(inp.dhk==null?0:inp.dhk,0,1),HA=0.5+0.5*H,N=slMix(SL.net[0],SL.net[1],Math.sqrt(HA)),v=Math.max(0.1,car.v),D=!!s.D,b=s.b;
+  s.lock+=clamp((D?1:0)-s.lock,-4*dt,7*dt);
+  const lim=0.12+0.42/(1+Math.pow(v/9,2)),mxB=slMix(SL.max[0],SL.max[1],HA)*(1-SL.fastCut*clamp((v*MPH-70)/130,0,1)),back=Math.sign(car.steer)!==Math.sign(b)?Math.abs(b):0;
   let de=car.steer*Math.min(0.62,lim+0.9*back);
   de-=slMix(SL.cs[0],SL.cs[1],H)*b*(D?0.45:1);de=clamp(de,-0.65,0.65);s.de=de;   // the front wheels follow the way the car goes, more with help
   const u=v*Math.cos(b),w=-v*Math.sin(b),a=SL.half,den=Math.max(3,Math.abs(u)),sf=de*clamp(u/3,-1,1)-Math.atan2(w+a*s.r,den),sr=-Math.atan2(w-a*s.r,den);
@@ -357,16 +369,16 @@ function slideStep(W,car,spec,inp,g,dt){const s=car.sl;s.t+=dt;
   const G=SL.grip*g*(1-0.18*(W.wet||0)),ty=(x,L,k,f)=>L*Math.tanh(k*x)*(1-f*slSm(Math.abs(x),0.14,0.55)),Ff=ty(sf,G*(0.5-s.tr),SL.kF,0.24),Fr=ty(sr,G*(0.5+s.tr),SL.kR,SL.fall)*(1-SL.lockR*s.lock),ay=Ff*Math.cos(de)+Fr,go=ay*Math.cos(b)/v;s.ay=ay;
   let ra=SL.yaw*(Ff*Math.cos(de)-Fr)-SL.damp*s.r;const over=Math.abs(b)-mxB;
   if(over>-0.25)ra-=Math.sign(b)*N*(over+0.25)*14+N*2.2*(s.r-go);   // the net: a soft wall before the biggest angle
-  if(!D)ra-=slMix(1.2,5.5,H)*b+slMix(0.6,2.6,H)*(s.r-go);
+  if(!D)ra-=slMix(1.2,5.5,HA)*b+slMix(0.6,2.6,HA)*(s.r-go);
   s.r=clamp(s.r+ra*dt,-2.6,2.6);
-  const gas=inp.brake>0.05?0:Math.max(inp.gas||0,D?s.gas:0);s.xr=(ay*Math.cos(b)+gas*SL.push*Math.sin(b))/Math.max(4,v);
+  const gas=inp.brake>0.05?0:inp.gas||0;s.xr=(ay*Math.cos(b)+gas*SL.push*Math.sin(b))/Math.max(4,v);
   if(D&&s.rd!=null&&!s.fr){const e=angWrap(car.yaw-b-s.rd),o=Math.abs(e)-SL.keep[0]-(SL.keep[1]-SL.keep[0])*(1-H);if(o>-0.12){const m=clamp((o+0.12)/0.12,0,1)*Math.sqrt(H),w=-Math.sign(e)*Math.max(0,o)*4;if(s.xr*e>0)s.xr+=(w-s.xr)*m;else s.xr+=w*m*0.5;}}
   if(!D&&s.rd!=null){const e=angWrap(s.rd-(car.yaw-b));s.xr+=(clamp(e*2.2,-SL.road/v,SL.road/v)-s.xr*0.6)*H*Math.min(1,2.2*Math.abs(e)+0.3);}
-  car.v=Math.max(0,car.v-Math.abs(ay*Math.sin(b))*SL.scrub*dt-s.lock*0.8*dt);
-  if(H>0&&over>0&&(s.r-s.xr)*b>0)s.r=s.xr+(s.r-s.xr)*(1-Math.sqrt(H)*clamp(over/0.12,0,1));   // help: never much past the biggest angle
+  car.v=Math.max(0,car.v-Math.abs(ay*Math.sin(b))*SL.scrub*dt);
+  if(over>-0.04&&(s.r-s.xr)*b>0)s.r=s.xr+(s.r-s.xr)*(1-clamp((over+0.04)/0.12,0,1));   // never past the biggest angle, at any help setting: no spins
   s.b=angWrap(b+(s.r-s.xr)*dt);s.mx=Math.max(s.mx,Math.abs(s.b));car.yawRate=s.r;car.latA=Math.abs(ay);if(Math.abs(s.b)>1.75)s.spin=1;
-  s.out=!D&&Math.abs(s.b)<0.07&&Math.abs(s.r-s.xr)<0.35?s.out+dt:0;s.idle=D&&s.t>0.5&&Math.abs(s.b)<0.03&&Math.abs(car.steer)<0.05?s.idle+dt:0;
-  if(s.out>0.08||s.idle>0.6)slideEnd(car,"caught");else if(car.v<SL.vEnd)slideEnd(car,"slow");}
+  s.out=!D&&Math.abs(s.b)<0.07&&Math.abs(s.r-s.xr)<0.35?s.out+dt:0;
+  if(s.out>0.08)slideEnd(car,"caught");else if(car.v<SL.vEnd)slideEnd(car,"slow");}
 /* straightening (job 1227-0049): after a hard flick or a knock at speed, once he lets the steering go, the nose is brought back along the road.
    Only with help above 0, only on the road, never against a finger on the steering, and not if the road is nothing like the way he now points. */
 function straighten(W,car,st,str,dt){const v=car.v;
@@ -375,14 +387,14 @@ function straighten(W,car,st,str,dt){const v=car.v;
   car.flk=Math.max(0,car.flk-dt);if((car.sqT=(car.sqT||0)-dt)<=0||!car.sq){car.sqT=0.1;const q=nearestLanePoint(W,car.x,car.z,{yaw:car.yaw});car.sq=q&&q.d<9?q:null;}
   const q=car.sq;if(!q||car.surf==="grass")return 0;const P=q.L.path,a=pathAt(P,Math.min(P.len,q.s+Math.max(10,v*0.7))),dx=a.x-car.x,dz=a.z-car.z,e=angWrap(Math.atan2(dx,dz)-car.yaw);
   if(Math.abs(e)>0.8)return 0;return clamp(e*1.6,-6/v,6/v)*str;}
-function carSub(W,car,spec,inp,dt){W.t+=0;if(inp.drift)slideTry(car,spec,inp);const m=Math.abs(car.v)*MPH,surf=surfaceAt(W,car.x,car.z),g=surf==="grass"?0.7:1;car.surf=surf;
+function carSub(W,car,spec,inp,dt){W.t+=0;if(inp.ad||car.sl)slideAsk(W,car,spec,inp,dt);const m=Math.abs(car.v)*MPH,surf=surfaceAt(W,car.x,car.z),g=surf==="grass"?0.7:1;car.surf=surf;
   const FL=inp.feel,gas=clamp(inp.gas||0,0,1),rvs=inp.hold?clamp(inp.rev||0,0,1):0,brk=clamp(inp.brake||0,0,1),st=clamp(inp.steer||0,-1,1);
   if(inp.easy){const back=st===0||st*car.steer<0,r=back?5.5:inp.dig?1.9-0.8*clamp((m-15)/45,0,1):FL!=null?feelRate(m,FL):2.6+0.5*clamp((m-15)/25,0,1)-0.5*clamp((m-40)/60,0,1);car.steer+=clamp(st-car.steer,-r*dt,r*dt);}   // player: the wheel winds on (slower at speed) and springs back fast; a tap is a nudge
   else car.steer+=(st-car.steer)*Math.min(1,dt*(Math.abs(st)>Math.abs(car.steer)?5:8));
-  const hv=dmgHeavy(car.dmg),wet=W.wet||0,dry=car.fuel!=null&&car.fuel<=0;let top=spec.top/MPH*(1-0.20*hv);if(dry)top=Math.min(top,ms(25));const vt=top*1.02,slip=1-0.30*wet,a0=spec.a0*(1-0.22*hv);let a=0;car.brakeOn=false;car.simT=(car.simT||0)+dt;
+  const hv=dmgHeavy(car.dmg),wet=W.wet||0,dry=car.fuel!=null&&car.fuel<=0;let top=spec.top*(inp.hold&&inp.real&&!spec.bike?FAST.top:1)/MPH*(1-0.20*hv);if(dry)top=Math.min(top,ms(25));const vt=top*1.02,slip=1-0.30*wet,a0=spec.a0*(1-0.22*hv);let a=0;car.brakeOn=false;car.simT=(car.simT||0)+dt;
   if(car.fuel!=null)car.fuel=Math.max(0,car.fuel-dt*(Math.abs(car.v)>0.3?0.00022:0.00004)-dt*gas*(inp.hold&&inp.real?0.0005:0.0010));   // about 13 minutes flat out, twice that at town speed (a tank should last about as many miles); empty = slow (25 mph), never stopped
   if(hv>0.25&&car.v>4)car.steer=clamp(car.steer+car.dmg.pull*(hv-0.15)*0.045*Math.min(1,dt*8),-1,1);   // a bent car pulls a little to one side
-  if(inp.hold)holdStep(W,car,inp,dt,{gas,brk,rev:rvs,g,slip,a0,vt,top,soft:dry||hv,hurt:1-0.20*hv,aT:TOWN.a*(0.75+0.25*spec.a0/7.2)*(1-0.22*hv)});
+  if(inp.hold)holdStep(W,car,inp,dt,{gas,brk,rev:rvs,g,slip,a0,vt,top,soft:dry||hv,hurt:1-0.20*hv,aT:TOWN.a*(0.75+0.25*spec.a0/7.2)*(1-0.22*hv),car:!spec.bike});
   else if(car.rev){   // reverse gear: BRAKE drives backwards (max 15 mph), GAS brakes back to a stop and drops into drive
     if(gas>0.05){a=car.v<0?10.8*gas:0;car.brakeOn=true;if(car.v>=-0.2){car.rev=false;car.v=Math.max(car.v,0);}}
     else if(brk>0.05){a=-3.0*brk;if(car.v<-ms(15))a=0;}else a=car.v<0?1.2:0;
@@ -397,9 +409,9 @@ function carSub(W,car,spec,inp,dt){W.t+=0;if(inp.drift)slideTry(car,spec,inp);co
   // steering: lock falls with speed; lateral accel capped by grip (understeer push, never a spin)
   const lock=0.6*steerLock(m),want=car.v*Math.tan(car.steer*lock)/wbAt(spec,m),amax=gripG(m)*GRAV*g*spec.grip*(1-0.18*wet),cap=Math.abs(car.v)>0.5?amax/Math.abs(car.v):99;
   let yr=clamp(want,-cap,cap);
-  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/wbAt(spec,m),cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*(FL!=null?feelCurve(Math.abs(car.steer),m,FL):Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1)))*full*(FL!=null&&fastMode(car)?calmAt(spec,m):1);if(inp.help)yr+=helpYaw(car,st);
-    const G=car.guide,hw=inp.hw==null?1:inp.hw;if(G&&G.k>0&&car.v>0){const w=clamp(G.yr,-full,full);yr+=G.lvl===2?(w-yr)*Math.min(1,G.k*hw):clamp((w-yr)*hw,-0.3,0.3)*G.k;}
-    if(inp.str>0&&fastMode(car)&&!(G&&G.on)&&!car.sl)yr+=straighten(W,car,st,inp.str,dt);}   // half a turn of the wheel = a gentle bend, not all the grip at once
+  if(inp.easy){const full=Math.min(Math.abs(car.v)*Math.tan(lock)/wbAt(spec,m),cap*(0.92-0.22*clamp((m-25)/75,0,1)),1.2);yr=Math.sign(car.steer*car.v)*(FL!=null?feelCurve(Math.abs(car.steer),m,FL):Math.pow(Math.abs(car.steer),1.3-0.15*clamp((m-20)/30,0,1)))*full*(FL!=null&&(!spec.bike||fastMode(car))?calmAt(spec,m):1);if(inp.help)yr+=helpYaw(car,st);
+    const G=car.guide,hw=inp.hw==null?1:inp.hw;if(G&&G.k>0&&car.v>0){const gf=spec.bike?full:full/(FL!=null?calmAt(spec,m):1)*(FL!=null&&fastMode(car)?calmFast(m):1),w=clamp(G.yr,-gf,gf);/* the calming is for his hands: the help still turns as tightly as it did */yr+=G.lvl===2?(w-yr)*Math.min(1,G.k*hw):clamp((w-yr)*hw,-0.3,0.3)*G.k;}
+    if(inp.str>0&&(!spec.bike||fastMode(car))&&!(G&&G.on)&&!car.sl)yr+=straighten(W,car,st,inp.str,dt);}   // half a turn of the wheel = a gentle bend, not all the grip at once
   if(car.sl)slideStep(W,car,spec,inp,g,dt);else{car.yawRate+=(yr-car.yawRate)*Math.min(1,dt*10);car.latA=Math.abs(car.yawRate*car.v);}
   car.yaw=angWrap(car.yaw+car.yawRate*dt);
   const ty=slideYaw(car),nx=car.x+Math.sin(ty)*car.v*dt,nz=car.z+Math.cos(ty)*car.v*dt;car.dist+=Math.hypot(nx-car.x,nz-car.z);car.x=nx;car.z=nz;
@@ -408,7 +420,7 @@ function carSub(W,car,spec,inp,dt){W.t+=0;if(inp.drift)slideTry(car,spec,inp);co
   // last resort (put me back on the road): 8 s of trying either pedal without getting 1.5 m away
   if(car.stuckX==null||Math.hypot(car.x-car.stuckX,car.z-car.stuckZ)>1.5){car.stuckX=car.x;car.stuckZ=car.z;car.stuckT=0;}
   if((inp.hold?brk<0.05&&(gas>0.5||rvs>0.5):gas>0.5||brk>0.5)&&Math.abs(car.v)<0.6&&!car.aidNow&&!(car.guide&&car.guide.held)&&(car.pin||gas>0.5||rvs>0.5))car.stuckT+=dt;car.stuck=car.stuckT>8;if(car.pin)car.pin.t+=dt;
-  const mm=Math.abs(car.v)*MPH;car.maxMph=Math.max(car.maxMph,mm);const GE=inp.real&&!((car.vc||0)>ms(95))?GEARS_TOWN:GEARS;let gi=1;while(gi<GE.length-1&&mm>=GE[gi])gi++;car.gear=car.rev?0:gi;car.rf=Math.min(1,(mm-GE[gi-1])/Math.max(1,GE[gi]-GE[gi-1]));
+  const mm=Math.abs(car.v)*MPH;car.maxMph=Math.max(car.maxMph,mm);const tk=Math.max(1,(car.vc||0)*MPH/80),GE=inp.real&&!((car.vc||0)>ms(150))?(tk>1&&!spec.bike?GEARS_TOWN.map((g,i)=>i&&i<8?g*tk:g):GEARS_TOWN):GEARS;let gi=1;while(gi<GE.length-1&&mm>=GE[gi])gi++;car.gear=car.rev?0:gi;car.rf=Math.min(1,(mm-GE[gi-1])/Math.max(1,GE[gi]-GE[gi-1]));
   return ev;}
 
 /* ---------- lane points / placement ---------- */
@@ -490,7 +502,7 @@ function guideStep(W,car,spec,inp,dt){const lvl=inp.hold&&inp.dh|0;if(!lvl){car.
   if(Math.abs(G.off-G.lat)>5.5||Math.abs(G.he)>2.1){guideOff(G,"lost");return;}
   const jd=j?j.a-G.s:1e9,near=j&&G.s<j.a-0.5,turning=j&&j.arc&&G.s>=j.a-2&&G.s<=j.b+1;
   G.win=near&&j.X.length>1&&jd<Math.min(330,24+v*2.3+v*v/6)?j:null;
-  const choose=sd=>{if(!G.win)return false;const X=j.X.filter(o=>o.turn===sd);if(!X.length)return false;const o=sd==="s"?plainExit(X):best(X,q=>Math.abs(Math.abs(q.ang)-1.57));if(o.e===j.o.e){G.pick=o;return true;}const vt=sd==="s"?45:sd==="r"?4.4:5.8;if((v*v-vt*vt)/(2*Math.max(0.5,jd-2))>GD.late){G.late=1;return false;}setExit(W,G,o);j=G.J[0];return true;};
+  const choose=sd=>{if(!G.win)return false;const X=j.X.filter(o=>o.turn===sd);if(!X.length)return false;const o=sd==="s"?plainExit(X):best(X,q=>Math.abs(Math.abs(q.ang)-1.57));if(o.e===j.o.e){G.pick=o;return true;}const vt=sd==="s"?45:sd==="r"?4.4:5.8;if((v*v-vt*vt)/(2*Math.max(0.5,jd-2))>(spec.bike?GD.late:11.5)){G.late=1;return false;}setExit(W,G,o);j=G.J[0];return true;};
   if(G.kp&&!firm){const k=G.kp;G.kp=null;if(G.win&&j.node===k.n&&!G.pick){choose(k.sd);G.late=0;}}/* a bump of the other arrow does not forget the turn he picked */
   if(inp.pick&&inp.pick!==G.ip)choose(inp.pick);G.ip=inp.pick||null;
   if(firm){if(!G.f||G.fs!==side){G.f=1;G.fs=side;G.ft=0;G.mg=turning&&j.turn===side||choose(side)||(G.late&&G.win)?1:0;}G.ft+=dt;let go=!G.mg;
@@ -504,13 +516,13 @@ function guideStep(W,car,spec,inp,dt){const lvl=inp.hold&&inp.dh|0;if(!lvl){car.
   if(tick&&j&&G.s+G.s0>0){G.lt=(G.lt||0)-0.1;const E=W.edges[G.L.e],n=E.nl;let w=G.L.i;if(n>1&&G.lt<=0){if(G.tl){w=0;}const at=G.tl?null:G.D&&G.D.L.e===G.L.e&&G.D.L.dir===G.L.dir&&G.ds!=null&&G.ds>G.s?G.D.L.i:null;if(at!=null&&!(G.D&&G.done===key)){if(G.ds-G.s<260)w=at;}else if(!G.tl&&j.arc&&j.X.length>1&&jd<40+v*9)w=j.turn==="r"?n-1:j.turn==="l"?0:w;const M=E.lanes[G.L.dir][clamp(w,G.L.i-1,G.L.i+1)];
       if(M!==G.L&&!M.closed&&jd>v*2.2+9&&roomIn(M,G.s+G.s0,v,spec,inp.tr))moveLane(W,car,G,M),G.lt=2.2,j=G.J[0];}}
   // how fast: corners, bends, a crooked car, red lights, crossing cars, the picked place
-  const fast=!inp.real||(car.vc||0)>43,bc=fast?6:GD.bc,top=fast?130:45;let gv=top,ff=0;const cap=(vk,d)=>{const q=Math.sqrt(vk*vk+2*bc*Math.max(0,d));if(q<gv){gv=q;ff=d>0.3?bc:0;}};for(const q of G.sl){const d=q.s-G.s-0.8-(fast?v*0.12:0);if(d>-2.5)cap(fast&&q.v>12?q.v*1.2:q.v,d);}if(fast)cap(8,G.P.len-G.s-20);   // racing speeds: never faster than the line ahead can be seen
+  const fast=!inp.real||(car.vc||0)>43,bc=fast?6:GD.bc,top=fast?(spec.bike?130:Math.max(130,(car.vc||0)*1.05)):45;let gv=top,ff=0;const cap=(vk,d)=>{const q=Math.sqrt(vk*vk+2*bc*Math.max(0,d));if(q<gv){gv=q;ff=d>0.3?bc:0;}};for(const q of G.sl){const d=q.s-G.s-0.8-(fast?v*0.12:0);if(d>-2.5)cap(fast&&q.v>12?q.v*1.2:q.v,d);}if(fast)cap(8,G.P.len-G.s-20);   // racing speeds: never faster than the line ahead can be seen
   if(G.tl)cap(12,0);if(Math.abs(G.he)>0.35)cap(Math.max(3.6,7-3.5*Math.abs(G.he)),0);
   if(tick){G.wait=null;for(const q of G.J){if(q.line-G.s>340)break;if(G.s<q.line&&(G.wait=mustWait(W,G,car,nose,inp.tr,q))){G.wj=q;break;}}}let hold=null;if(G.wait)hold=G.wj.line-nose-0.9-G.s;
   if(G.wait==="red"&&v<0.3){const g=inp.gas>0.05;if(g&&!G.g0){if(G.t-(G.gt==null?-9:G.gt)<1.5)G.pass=G.wj.node;G.gt=G.t;}G.g0=g;}else G.g0=true;G.t=(G.t||0)+dt;
   if(G.ds!=null&&G.done!==key&&G.ds>G.s-3){const d=G.ds-G.s;if(D&&D.stop){if(d<(hold==null?1e9:hold)){hold=d;if(d<60)G.at=1;}if(v<0.3&&d<2.5){G.dt+=inp.gas>0.05?dt:0;if(G.dt>2.6)G.done=key;}}else if(D&&D.slow)cap(6,d-8);}else G.at=0;
   if(hold!=null)cap(0,hold);
-  G.acc=gv>=top-1?99:clamp((gv-v)*4-ff,-9,20);if(hold!=null&&hold<0.35&&v<0.5)G.acc=-3;if(P0&&P0.dyn&&v<0.6&&P0.t>1&&P0.t%8<5)G.acc=-3;   // touched the car in front: stop pushing, so that it can drive off
+  G.acc=gv>=top-1?99:clamp((gv-v)*4-ff,spec.bike?-9:-13,20);if(hold!=null&&hold<0.35&&v<0.5)G.acc=-3;if(P0&&P0.dyn&&v<0.6&&P0.t>1&&P0.t%8<5)G.acc=-3;   // touched the car in front: stop pushing, so that it can drive off
   G.gv=gv;G.held=hold!=null&&hold<1.5&&v<0.6;
   // the line: look ahead, drift back from where the car is to the middle of the lane
   const rate=G.lat>G.kb-1||G.lat<1-(G.wd-G.kb)?clamp(v*0.42,0.8,4.5):clamp(v*0.15,0.25,1.9),ld=clamp(3.1+v*0.42,3.9,22);{const tl=G.tl||0,d=G.lat-tl;G.lat=tl+Math.sign(d)*Math.max(0,Math.abs(d)-(tl||Math.abs(d)<2?Math.max(rate,Math.min(1.6,v*0.2)):rate)*dt);}const tl=G.tl||0,dl=G.lat-tl;G.bi+=((firm?0:-st/GD.firm*0.7)-G.bi)*Math.min(1,dt*3);const lt=tl+Math.sign(dl)*Math.max(0,Math.abs(dl)-rate*ld/Math.max(1.5,v))+G.bi,q=pathAt(G.P,Math.min(G.P.len,G.s+ld),{}),tx=q.x-q.dz*lt-car.x,tz=q.z+q.dx*lt-car.z,al=angWrap(Math.atan2(tx,tz)-car.yaw);
@@ -519,7 +531,7 @@ function roomIn(M,s,v,spec,TR){if(!TR)return true;for(const o of M.cars){const d
 /* points on the line for the brake help */
 function guidePts(G,far,step){const o=[],q={};for(let s=0;s<=far;s+=step){pathAt(G.P,Math.min(G.P.len,G.s+s),q);const tl=G.tl||0,d=G.lat-tl,l=tl+Math.sign(d)*Math.max(0,Math.abs(d)-s*0.15);o.push([q.x-q.dz*l,q.z+q.dx*l,s]);}return o;}
 /* something solid on the way the car is turning now: how fast may it still go? Down to walking pace, so he can always touch, park and squeeze by */
-function wallAhead(W,car,spec){const v=car.v;if(v<2)return 99;const far=v*v/9+v*0.25+2,r=spec.w/2-0.12,k=car.yawRate/v,o=spec.len/2-spec.w/2;let x=car.x+Math.sin(car.yaw)*o,z=car.z+Math.cos(car.yaw)*o,y=car.yaw;const st=1.3;for(let s=0;s<far;s+=st){y+=k*st;x+=Math.sin(y)*st;z+=Math.cos(y)*st;const a=W.sh.query(x-r-0.5,z-r-0.5,x+r+0.5,z+r+0.5,[],++QS);for(const b of a){if(b.soft||b.rp)continue;if(penCircle(b,x,z,r))return Math.max(1.6,Math.sqrt(2*4.6*Math.max(0,s-0.6)));}}return 99;}
+function wallAhead(W,car,spec){const v=car.v;if(v<2)return 99;const dc=spec.bike?4.6:6.5,far=v*v/(spec.bike?9:12.5)+v*0.25+2,r=spec.w/2-0.12,k=car.yawRate/v,o=spec.len/2-spec.w/2;let x=car.x+Math.sin(car.yaw)*o,z=car.z+Math.cos(car.yaw)*o,y=car.yaw;const st=1.3;for(let s=0;s<far;s+=st){y+=k*st;x+=Math.sin(y)*st;z+=Math.cos(y)*st;const a=W.sh.query(x-r-0.5,z-r-0.5,x+r+0.5,z+r+0.5,[],++QS);for(const b of a){if(b.soft||b.rp)continue;if(penCircle(b,x,z,r))return Math.max(1.6,Math.sqrt(2*dc*Math.max(0,s-0.6)));}}return 99;}
 /* SOME: a light pull. Nothing while he turns firmly, except softening a turn that is about to climb the kerb in the first moment */
 function someHelp(W,car,G,st,firm,tick,dt){const v=car.v;G.on=false;G.acc=99;G.ft=firm?(G.ft||0)+dt:0;if(tick){const c=v>2.5?pickLane(W,car,0.62):null,n=c?nearestEdge(W,car.x,car.z):null;G.sl1=c&&n.E&&n.d<=n.E.hw+2.6?c:null;G.op=0;if(G.sl1){const E=W.edges[c.L.e],l=c.L.path.len;G.op=c.s<12||l-c.s<16?1:0;G.kb=E.hw-(E.med+(c.L.i+0.5)*LANE);}}
   const c=G.sl1;let want=0;G.yr=0;if(c){const L=c.L.path;let s=c.s+v*0.1*(1-Math.max(0,G.T)/0.1);const at=clamp(s,0,L.len),q=pathAt(L,at,{}),al=(car.x-q.x)*q.dx+(car.z-q.z)*q.dz;s=at+al;const lat=-(car.x-q.x)*q.dz+(car.z-q.z)*q.dx,ld=clamp(5+v*0.62,7,30),u=s+ld,w=pathAt(L,clamp(u,0,L.len),{}),ov=u>L.len?u-L.len:u<0?u:0,keep=lat*Math.max(0.25,1-0.05*ld),tx=w.x+w.dx*ov-w.dz*keep-car.x,tz=w.z+w.dz*ov+w.dx*keep-car.z,a=angWrap(Math.atan2(tx,tz)-car.yaw);G.yr=Math.sin(clamp(a,-1.5,1.5))*2/Math.max(4,Math.hypot(tx,tz))*v;
@@ -763,6 +775,6 @@ function districtAt(M,x,z){for(const D of M.districts)for(const r of D.rects)if(
 
 const RWS={v:1,MPH,LANE,rng,mph,ms,clamp,angWrap,RW_CARS,RW_CAR_ORDER,rwCarId,T_TYPES,makePath,pathAt,offsetPts,cutPath,dSeg,Hash,world,heightAt,surfaceAt,nearestEdge,onRingDeck,inWater:inWaterXZ,blockedAt,
   penCircle,pushOut,collide,circlesOf,newCar,carStep,SL,slideEnd,slideYaw,steerLock,feelCurve,feelInv,gripG,SPORT,CALM,capMph,calmAt,nearestLanePoint,trafficInit,trafficStep,trafficSpawn,trafficClear,carVsTraffic,boxDist,
-  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,OVER,limTol,CRUISE,GD,exitsOf,plainExit,destField,routeExit,destLine,pickLane,TOWN,AID,svcAt,lifeInit,lifeStep,emit,rmStatic,inZone,AIR,wbAt,skyAt,clockStep,HOLD,BIKES:[],LOTS:[]};
+  pedInit,pedStep,newWalker,walkerStep,ringLoop,ringProject,sigPhase,sigGreen,signalAhead,route,reachable,districtAt,CRASH,crashLevel,dmgLevel,dmgHeavy,newDamage,addDamage,repairCar,addSoft,knockStep,sideOf,LIMIT,OVER,limTol,capMph,FAST,CRUISE,GD,exitsOf,plainExit,destField,routeExit,destLine,pickLane,TOWN,AID,svcAt,lifeInit,lifeStep,emit,rmStatic,inZone,AIR,wbAt,skyAt,clockStep,HOLD,BIKES:[],LOTS:[]};
 G.RWS=RWS;if(typeof module!=="undefined")module.exports=RWS;
 })(typeof window!=="undefined"?window:globalThis);

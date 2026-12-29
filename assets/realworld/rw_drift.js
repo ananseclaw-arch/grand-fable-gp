@@ -4,30 +4,31 @@
 if(!window.RWDS||!window.RWMO||!window.RWL||!window.RWUI||!RW.on("drift"))return;
 const K=RWDS,D=K.SITE,O={v:1},PI=Math.PI,$=id=>document.getElementById(id);window.RWDR=O;
 const wrapF=(o,k,f)=>{const g=o[k];o[k]=function(...a){return f.call(this,g,a);};},num=n=>Math.floor(n).toLocaleString("en-US");
-const T=O.T={name:"Drift lot",line:"A big empty lot to practise sliding. Hold Drift while you turn, let go and the car straightens.",key:"drift lot slide practice cones 6 east avenue",go:"Drift try, 60 s",sign:"Drift lot",
- ready:"60 seconds, and they start when you drive off. Hold Drift in the turns.",over:"Time is up",pts:"points",medals:["","Bronze","Silver","Gold"],best:"Best",bestIs:"Your best try: ",newBest:"Your best try so far",more:["more for bronze","more for silver","more for gold"],again:"Try again",close:"Close"};
+const T=O.T={name:"Drift lot",line:"A big empty lot to practise sliding. Drive fast and turn sharply: the car slides. Ease off and it straightens.",key:"drift lot slide practice cones 6 east avenue",go:"Drift try, 60 s",sign:"Drift lot",
+ ready:"60 seconds, and they start when you drive off. Turn sharply at speed.",over:"Time is up",pts:"points",medals:["","Bronze","Silver","Gold"],best:"Best",bestIs:"Your best try: ",newBest:"Your best try so far",more:["more for bronze","more for silver","more for gold"],again:"Try again",close:"Close"};
 const ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21C4 12 9 8 20 7M10 21c0-5 3-8 10-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 3.600"/></svg>';
 const readS=()=>K.cleanSave((RWMO.read()||{}).dr),keepS=S=>RW.save({dr:Object.assign({},S.dr.s)});
 
 /* ================= tyre marks: one mesh, one draw call, and only while there are marks ================= */
-const LIFE=9;
-function marks(S){const N=S.lo?200:400,g=new THREE.InstancedBufferGeometry(),A=new THREE.InstancedBufferAttribute(new Float32Array(N*4),4),B=new THREE.InstancedBufferAttribute(new Float32Array(N*4),4);
+const LIFE=30;   // seconds a mark stays; it fades over the last 8
+function marks(S){const N=S.lo?800:1600,g=new THREE.InstancedBufferGeometry(),A=new THREE.InstancedBufferAttribute(new Float32Array(N*4),4),B=new THREE.InstancedBufferAttribute(new Float32Array(N*4),4);
  g.setAttribute("position",new THREE.BufferAttribute(new Float32Array([-0.5,0,0,0.5,0,0,0.5,0,1,-0.5,0,1]),3));g.setIndex([0,2,1,0,3,2]);g.setAttribute("aA",A);g.setAttribute("aB",B);g.instanceCount=0;
  // aA: start x, y, z and the time it was made. aB: end x, y, z and how dark it is
  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,uniforms:{uT:{value:0}},
-  vertexShader:"attribute vec4 aA;attribute vec4 aB;uniform float uT;varying float vA;varying float vX;void main(){vec3 d=aB.xyz-aA.xyz;float l=max(0.01,length(d.xz));vec2 n=vec2(d.z,-d.x)/l;vec3 p=aA.xyz+d*(position.z*(l+0.006)/l);p.xz+=n*position.x*0.23;vec4 mv=modelViewMatrix*vec4(p,1.0);vX=position.x*2.0;vA=aB.w*(1.0-smoothstep(4.0,9.0,uT-aA.w))*(1.0-smoothstep(90.0,140.0,-mv.z));gl_Position=projectionMatrix*mv;}",
+  vertexShader:"attribute vec4 aA;attribute vec4 aB;uniform float uT;varying float vA;varying float vX;void main(){vec3 d=aB.xyz-aA.xyz;float l=max(0.01,length(d.xz));vec2 n=vec2(d.z,-d.x)/l;vec3 p=aA.xyz+d*(position.z*(l+0.006)/l);p.xz+=n*position.x*0.3;vec4 mv=modelViewMatrix*vec4(p,1.0);vX=position.x*2.0;vA=aB.w*(1.0-smoothstep(22.0,30.0,uT-aA.w))*(1.0-smoothstep(90.0,140.0,-mv.z));gl_Position=projectionMatrix*mv;}",
   fragmentShader:"varying float vA;varying float vX;void main(){float a=vA*(1.0-0.45*smoothstep(0.55,1.0,abs(vX)));if(a<0.01)discard;gl_FragColor=vec4(0.018,0.018,0.02,a);}"});m.toneMapped=false;m.userData.lin=1;m.userData.rwp=1;
  const M=new THREE.Mesh(g,m);M.name="rwDriftMarks";M.frustumCulled=false;M.renderOrder=2;M.visible=false;M.matrixAutoUpdate=false;S.scene.add(M);return{M,A,B,N,i:0,n:0,last:-99,w:[null,null]};}
 const ground=(S,x,z)=>RWS.heightAt(S.W,x,z)+(S.X?S.X.lift(S,x,z):0);
-function mark(S,k,x,z,a){const q=S.dr.mk,p=q.w[k],y=ground(S,x,z)+0.02;if(!p){q.w[k]=[x,y,z];return;}const d=Math.hypot(x-p[0],z-p[2]);if(d<0.55)return;q.w[k]=[x,y,z];if(d>6||Math.abs(y-p[1])>0.5)return;   // a gap, or the car was put somewhere else
+function mark(S,k,x,z,a){const q=S.dr.mk,p=q.w[k],y=ground(S,x,z)+0.02;if(!p){q.w[k]=[x,y,z];return;}const d=Math.hypot(x-p[0],z-p[2]);if(d<0.8)return;q.w[k]=[x,y,z];if(d>8||Math.abs(y-p[1])>0.5)return;   // a gap, or the car was put somewhere else
  const i=q.i;q.A.setXYZW(i,p[0],p[1],p[2],S.t);q.B.setXYZW(i,x,y,z,a);q.i=(i+1)%q.N;q.n=Math.min(q.N,q.n+1);q.last=S.t;q.up=1;}
 function tyres(S,dt){const d=S.dr,q=d.mk,c=S.car,s=c.sl;if(!q)return;
- const on=dt>0&&s&&S.mode==="drive"&&(Math.abs(s.b)>0.157||s.lock>0.3)&&c.v>3;
- if(on){const m=S.cm&&S.cm.S||{},xr=m.xr||-1.35,hw=(m.w||2)/2-0.2,sy=Math.sin(c.yaw),cy=Math.cos(c.yaw),road=c.surf==="road"||c.surf==="deck",a=Math.min(0.62,0.2+Math.abs(s.b)*0.8+s.lock*0.15);
+ const L=S.lastInp,hard=dt>0&&S.mode==="drive"&&!s&&c.v>13&&L&&(L.brake>0.05||L.rev>0.05&&!(L.gas>0.05))&&c.brakeOn&&c.bk>6&&!RWMO.isBike(c.id);   // hard braking with the pedal, not just lifting off
+ const on=dt>0&&s&&S.mode==="drive"&&(Math.abs(s.b)>0.12||s.lock>0.3)&&c.v>3||hard;
+ if(on){const m=S.cm&&S.cm.S||{},xr=m.xr||-1.35,hw=(m.w||2)/2-0.2,sy=Math.sin(c.yaw),cy=Math.cos(c.yaw),road=c.surf==="road"||c.surf==="deck",b=s?Math.abs(s.b):0,a=hard?0.55:Math.min(0.82,0.45+b*0.6+s.lock*0.1);
   d.pT-=dt;const puffs=d.pT<=0;if(puffs){d.pT=0.05;d.nP=0;for(const u of S.pt?S.pt.a:[])if(u.d)d.nP++;}
   for(const k of[0,1]){const h=k?hw:-hw,x=c.x+sy*xr+cy*h,z=c.z+cy*xr-sy*h;if(road)mark(S,k,x,z,a);else q.w[k]=null;
-   if(puffs&&S.pt&&d.nP+k<(S.lo?30:60)&&c.v>6&&(Math.abs(s.b)>0.2||!road)){const f=Math.min(1,Math.abs(s.b)*1.6+0.15),gr=!road,R=Math.random;
-    RWL.kit.puff(S,{d:1,x:x+(R()-0.5)*0.3,y:ground(S,x,z)+0.12,z:z+(R()-0.5)*0.3,vx:Math.sin(c.yaw-s.b)*c.v*0.12+(R()-0.5),vy:0.35+R()*0.35,vz:Math.cos(c.yaw-s.b)*c.v*0.12+(R()-0.5),s:0.35,gs:gr?1.1:1.5,c:gr?[0.50,0.47,0.42]:[0.80,0.81,0.83],a:(gr?0.26:0.2)*f,T:0.7+R()*0.35,dr:1.6});}}
+   if(puffs&&S.pt&&d.nP+k<(S.lo?30:60)&&c.v>6&&!hard&&(b>0.2||!road)){const f=Math.min(1,b*1.6+0.15),gr=!road,R=Math.random;
+    RWL.kit.puff(S,{d:1,x:x+(R()-0.5)*0.3,y:ground(S,x,z)+0.12,z:z+(R()-0.5)*0.3,vx:Math.sin(c.yaw-(s?s.b:0))*c.v*0.12+(R()-0.5),vy:0.35+R()*0.35,vz:Math.cos(c.yaw-(s?s.b:0))*c.v*0.12+(R()-0.5),s:0.35,gs:gr?1.1:1.5,c:gr?[0.50,0.47,0.42]:[0.80,0.81,0.83],a:(gr?0.26:0.2)*f,T:0.7+R()*0.35,dr:1.6});}}
  }else if(dt>0)q.w[0]=q.w[1]=null;
  if(q.up){q.up=0;q.M.geometry.instanceCount=q.n;q.A.needsUpdate=q.B.needsUpdate=true;}
  const v=S.t-q.last<LIFE;q.M.visible=v;if(v)q.M.material.uniforms.uT.value=S.t;else if(q.n){q.n=q.i=0;q.M.geometry.instanceCount=0;}}

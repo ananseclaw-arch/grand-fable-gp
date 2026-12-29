@@ -3,7 +3,7 @@
 (function(){
 "use strict";
 const RW_TEXT={
-  map:"Map",cars:"Cars",out:"Get out",in:"Get in",run:"Run",drive:"Drive",drift:"Drift",back:"Reverse",left:"Left",ahead:"Straight on",right:"Right",here:"You are here: #",driveTo:"Drive there",driveOn:"Hold Drive. Follow the arrow.",driveOn2:"Hold Drive. The car knows the way.",driveEnd:"End this trip",waits:{red:"Traffic light",yield:"Letting a car pass"},
+  map:"Map",cars:"Cars",out:"Get out",in:"Get in",run:"Run",drive:"Drive",back:"Reverse",left:"Left",ahead:"Straight on",right:"Right",here:"You are here: #",driveTo:"Drive there",driveOn:"Hold Drive. Follow the arrow.",driveOn2:"Hold Drive. The car knows the way.",driveEnd:"End this trip",waits:{red:"Traffic light",yield:"Letting a car pass"},
   leaveQ:"Leave Fable City?",paused:"Paused",resume:"Carry on",stay:"Stay",leave:"Leave",backRoad:"Back on the road",
   carsTitle:"Pick a car",carsSub:"Swap any time and keep driving from here",nowDriving:"Now driving ",loadFail:"That car didn't load, try again",loading:"Loading…",
   sig:{r:"Wait",y:"Slow",g:"Go"},
@@ -11,7 +11,7 @@ const RW_TEXT={
   coach:["Hold Drive. Press left or right to turn.","Tap Map to pick a place to go.","Let go of Drive to slow down. Then tap Get out to walk."],gotIt:"Got it",
   getOutSlow:"Slow down to get out",
   fix:"Fix car",revHint:"Hold Reverse",fwdHint:"Hold Drive",aid:"Brake help",
-  ctl:{open:"Driving settings",title:"Driving",h:"Driving help",hSub:"0: you do it all. Slide right for more help. At 75 or more, the car keeps its lane and stops at lights.",hMark:"keeps lane, stops at lights",speed:"Speed",speeds:["Street","Sport","Track"],speedSub:["Up to 20 mph over the sign.","Up to 35 mph over the sign.","Full speed on the Ring Road and race track. Sport everywhere else."],spd:"Speed mode",how:"Steer with",wheel:"Wheel",arrows:"Arrows",feel:"Steering feel",feels:["Calm","Normal","Quick"],on:"On",off:"Off",keys:"Keyboard: up arrow drive, down arrow reverse, left and right to steer, space to drift.",done:"Done",swap:{w:"Steer with the wheel",a:"Steer with the arrows"}},limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Park in the yellow box and your car is fixed. It is free.",fuel:"Park beside the pumps and the tank fills up. It is free."},
+  ctl:{open:"Driving settings",title:"Driving",h:"Driving help",hSub:"0: you do it all. Slide right for more help. At 75 or more, the car keeps its lane and stops at lights.",hMark:"keeps lane, stops at lights",speed:"Speed",speeds:["Street","Sport","Track"],speedSub:["Up to 40 mph over the sign.","Up to 60 mph over the sign.","Full speed on the Ring Road and race track. Sport everywhere else."],spd:"Speed mode",how:"Steer with",wheel:"Wheel",arrows:"Arrows",feel:"Steering feel",feels:["Calm","Normal","Quick"],on:"On",off:"Off",keys:"Keyboard: up arrow drive, down arrow reverse, left and right to steer, space to brake.",done:"Done",swap:{w:"Steer with the wheel",a:"Steer with the arrows"}},limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Park in the yellow box and your car is fixed. It is free.",fuel:"Park beside the pumps and the tank fills up. It is free."},
   weather:{auto:"Weather changes by itself",sun:"Sunny day",rain:"Rain: brake earlier",dusk:"Evening: headlights on"},
   life:{fixed:"Good as new",full:"Tank full",low:"Fuel is low. Look for the red P on the map.",empty:"Tank empty. The car still rolls slowly, so head for a petrol station.",speed:"The limit here is #. Ease off a little.",red:"That light was red. Wait for green next time.",goodstop:"You waited for green. Nice.",park:"Neat parking",hole:"Pothole! Steer round the next one."},mph:"mph",rev:"R"};
 const IC={wheel:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 10.5l6.3.8M20.6 10.5l-6.3.8M12 14.4V21" fill="none" stroke="currentColor" stroke-width="2"/></svg>',map:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -136,8 +136,6 @@ body:has(#rw) #topbar{display:none}
 .rw-p svg{width:26px;height:26px;display:block}
 #rw #rwKG{--c:#1d7f43;--lo:#0f5229;right:0;bottom:4px;width:var(--dw);height:var(--dh);border-radius:24px;font-size:20px}#rwKG svg{width:36px;height:36px}
 #rw #rwKV{--c:#2a62ad;--lo:#17396a;left:0;bottom:4px;width:var(--sw);height:var(--rh);border-radius:16px;font-size:14px;gap:5px}#rwKV svg{width:24px;height:24px}
-/* DRIFT (job 1227-1931): on top of Reverse, level with the top of Drive, in the colour of the arrows */
-#rw #rwKD{--c:#23262f;--lo:#0c0e13;left:0;bottom:calc(var(--rh) + 12px);width:var(--sw);height:calc(var(--dh) - var(--rh) - 8px);border-radius:16px;font-size:15px;transition:opacity .2s}#rw #rwKD.dim{opacity:.55}#rw #rwKD.no{display:none}#rw #rwKD.on{background:#ff8c00;--lo:#9c5400;color:#1a1206;filter:none;opacity:1}
 #rw .rw-p.on{transform:translateY(3px);box-shadow:inset 0 0 0 3px #fff,0 1px 0 var(--lo);filter:brightness(1.18)}
 #rw .rw-p.want{background:#ff8c00;--lo:#9c5400;color:#1a1206;box-shadow:inset 0 0 0 3px #fff,0 4px 0 var(--lo)}
 .rw-aid{position:absolute;display:none;align-items:center;gap:7px;height:32px;padding:0 12px 0 9px;border-radius:10px;background:#f4f1ea;color:#15171a;font-size:14px;font-weight:700;white-space:nowrap;pointer-events:none;right:calc(12px + var(--sr));bottom:calc(182px + var(--sb));z-index:3}.rw-aid.on{display:flex}.rw-aid i{width:11px;height:11px;border-radius:50%;background:#c42d26}
@@ -185,9 +183,7 @@ body:has(#rw) #topbar{display:none}
 #rw.rw-turning .rw-chip{display:none}#rw.rw-turning .rw-sig{top:calc(var(--tt) + var(--tb) + 10px + var(--st));margin-top:0}#rw.rw-turning .rw-note{top:calc(var(--tt) + var(--tb) + 66px + var(--st));margin-top:0}
 @media (min-width:700px) and (min-height:501px){#rw{--tb:64px}#rw.q-bar{--tt:138px}#rw.q-bar.mo-nv{--tt:158px}#rw #rwTurn svg{width:38px;height:38px}#rw #rwMore{width:64px;height:64px;border-radius:16px}#rwMore svg{width:28px;height:28px}#rw.rw-open .rw-lim{display:none}}
 @media (max-height:500px){#rw,#rw.q-bar,#rw.q-bar.mo-nv{--tt:62px}#rw.rw-turning .rw-sig{top:calc(12px + var(--st))}#rw.rw-turning .rw-note{top:calc(118px + var(--st))}}
-@media (min-width:700px) and (min-height:501px){#rw #rwKD{font-size:19px}}
-@media (max-height:500px) and (max-width:699px){#rw #rwTurn{left:auto;right:calc(66px + var(--sr));transform:none;top:calc(114px + var(--st))}#rw.rw-turning .rw-note{max-width:160px}}@media (max-height:350px) and (max-width:620px){#rw.rw-open #rwKD{visibility:hidden}}
-@media (max-height:500px){#rw.rw-dr #rwPads{--rh:68px}}@media (max-height:365px){#rw.rw-dr #rwPads{--rh:54px}#rw.rw-dr #rwKV svg{width:20px;height:20px}}
+@media (max-height:500px) and (max-width:699px){#rw #rwTurn{left:auto;right:calc(66px + var(--sr));transform:none;top:calc(114px + var(--st))}#rw.rw-turning .rw-note{max-width:160px}}
 `;document.head.appendChild(s);};
 
 /* the wheel: a dark leather rim, three spokes and one orange stripe at the top, so a small turn is easy to see */
@@ -197,7 +193,7 @@ const WHEEL='<svg id="rwWh" class="drive-only" viewBox="0 0 200 200" aria-hidden
  +'<path d="M21 74A84 84 0 0 0 21 126M179 74A84 84 0 0 1 179 126" fill="none" stroke="#454b59" stroke-width="17" stroke-linecap="round"/><path class="mk" d="M91.2 3.9A96.5 96.5 0 0 1 108.8 3.9L106.5 28.8A71.5 71.5 0 0 0 93.5 28.8z"/>'
  +'<circle cx="100" cy="100" r="27" fill="#1b1e26" stroke="rgba(255,255,255,.3)" stroke-width="2"/><path d="M88 106l12-15 12 15M88 114l12-15 12 15" fill="none" stroke="#d5d8e0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>';
 const PIC={go:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l8 9h-4.6V20.5H8.600V12.500H4z" fill="currentColor"/></svg>',rev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500l8-9h-4.600V3.500H8.600v8H4z" fill="currentColor"/></svg>',l:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12L13 3.500V8.700H21V15.300H13V20.500z" fill="currentColor"/></svg>',r:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12L11 3.500V8.700H3V15.300H11V20.500z" fill="currentColor"/></svg>',tl:'<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M21.500 28V17a4 4 0 0 0-4-4H10" fill="none" stroke="currentColor" stroke-width="5"/><path d="M12.500 5v16L2.500 13z" fill="currentColor"/></svg>',ts:'<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V12" fill="none" stroke="currentColor" stroke-width="5"/><path d="M7.500 14h17L16 3.500z" fill="currentColor"/></svg>',tr:'<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10.500 28V17a4 4 0 0 1 4-4H22" fill="none" stroke="currentColor" stroke-width="5"/><path d="M19.500 5v16L29.500 13z" fill="currentColor"/></svg>'};
-RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive'+(RW.on("drift")?" rw-dr":"")+'" data-gp>'
+RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive" data-gp>'
  +'<canvas id="rwC" aria-label="Fable City"></canvas><canvas id="rwSpd" class="drive-only" aria-hidden="true"></canvas><div id="rwL"></div><div id="rwDrag"></div><div class="rw-stick" id="rwStick"><i></i></div>'
  +'<div class="rw-top"><button class="rw-ib" id="rwQuit" aria-label="'+(RW_VER.leave?"Leave Fable City":T.paused)+'">'+(RW_VER.leave?IC.x:IC.pause)+'</button><span class="sp"></span>'
  +'<button class="rw-tb" id="rwMapB">'+IC.map+'<span>'+T.map+'</span></button><button class="rw-tb" id="rwCarsB">'+IC.car+'<span>'+T.cars+'</span></button>'
@@ -214,7 +210,7 @@ RWUI.html=function(S){const T=RW_TEXT;return'<div id="rw" class="rw rw-drive'+(R
  +'<button class="rw-ib drive-only" id="rwSw"></button><div class="drive-only" id="rwTurn">'+["l","s","r"].map((k,i)=>'<button data-t="'+k+'" id="rwT'+k+'" aria-label="'+[T.left,T.ahead,T.right][i]+'">'+PIC["t"+k]+'</button>').join("")+'</div>'
  +WHEEL
  +'<div class="drive-only" id="rwModes" role="group" aria-label="'+T.ctl.spd+'">'+["street","sport","track"].map((k,i)=>'<button data-m="'+k+'">'+T.ctl.speeds[i]+'</button>').join("")+'</div>'
- +'<div class="drive-only" id="rwPads"><button class="rw-p" id="rwKV" data-p="rev">'+PIC.rev+'<span>'+T.back+'</span></button>'+(RW.on("drift")?'<button class="rw-p" id="rwKD" data-p="drift">'+T.drift+'</button>':'')+'<button class="rw-p" id="rwKG" data-p="gas">'+PIC.go+'<span>'+T.drive+'</span></button></div><div class="rw-aid drive-only" id="rwAid" aria-hidden="true"><i></i><span>'+T.aid+'</span></div>'
+ +'<div class="drive-only" id="rwPads"><button class="rw-p" id="rwKV" data-p="rev">'+PIC.rev+'<span>'+T.back+'</span></button><button class="rw-p" id="rwKG" data-p="gas">'+PIC.go+'<span>'+T.drive+'</span></button></div><div class="rw-aid drive-only" id="rwAid" aria-hidden="true"><i></i><span>'+T.aid+'</span></div>'
  +'<div class="rw-pad r walk-only"><button class="rw-k" id="rwRun" aria-label="'+T.run+'"><small>'+T.run+'</small></button><button class="rw-k big" id="rwInB" aria-label="'+T.in+'">'+IC.door+'<small>'+T.in+'</small></button></div>'
  +'<button class="rw-pill" id="rwStuck">'+T.backRoad+'</button>'
  +'<div class="rw-coach" id="rwCoach" role="dialog"><p id="rwCoachT"></p><div class="rw-seg3" id="rwCoachS" role="group">'+["a","w"].map(k=>'<button data-w="'+k+'">'+(k==="w"?IC.wheel:PIC.l+PIC.r)+'<span>'+(k==="w"?T.ctl.wheel:T.ctl.arrows)+'</span></button>').join("")+'</div><button class="rw-btn ac" id="rwCoachB" style="width:100%">'+T.gotIt+'</button><small id="rwCoachN"></small></div>'
@@ -246,9 +242,9 @@ RWUI.controls=function(S){const T=RW_TEXT.ctl,c=S.ctl;S.paused=true;const M=["st
 /* ---------- binding ---------- */
 RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:false,rev:false};const ptr={steer:new Map(),pads:new Map(),run:new Set()};
   const guard=el=>{on(el,"touchstart",ev=>{if(ev.cancelable)ev.preventDefault();},{passive:false});on(el,"contextmenu",ev=>ev.preventDefault());};
-  const sync=()=>{let d=0;for(const v of ptr.steer.values())d=v;if(S.ctl.wheel)d=wheelOut(S);S.touch.steer=d;{const L=[...ptr.pads.values()].map(q=>q.p),last=L.filter(q=>q!=="brake"&&q!=="drift").pop();S.touch.brake=L.includes("brake");S.touch.drift=L.includes("drift");S.touch.gas=last==="gas";S.touch.rev=last==="rev";}   // DRIVE and REVERSE together: the newest finger counts
+  const sync=()=>{let d=0;for(const v of ptr.steer.values())d=v;if(S.ctl.wheel)d=wheelOut(S);S.touch.steer=d;{const L=[...ptr.pads.values()].map(q=>q.p),last=L.filter(q=>q!=="brake").pop();S.touch.brake=L.includes("brake");S.touch.gas=last==="gas";S.touch.rev=last==="rev";}   // DRIVE and REVERSE together: the newest finger counts
     S.runHeld=ptr.run.size>0;
-    const tg=(id,v)=>{const e=$$(id);if(e)e.classList.toggle("on",!!v);};tg("rwKL",d<0);tg("rwKR",d>0);tg("rwKG",S.touch.gas);tg("rwKV",S.touch.rev);tg("rwKD",S.touch.drift);tg("rwRun",S.runHeld);};
+    const tg=(id,v)=>{const e=$$(id);if(e)e.classList.toggle("on",!!v);};tg("rwKL",d<0);tg("rwKR",d>0);tg("rwKG",S.touch.gas);tg("rwKV",S.touch.rev);tg("rwRun",S.runHeld);};
   const hold=(el,set)=>{guard(el);on(el,"pointerdown",ev=>{ev.preventDefault();GPA.init();try{el.setPointerCapture(ev.pointerId);}catch(e){}set.add(ev.pointerId);set.touch=ev.pointerType==="touch";sync();});["pointerup","pointercancel","lostpointercapture"].forEach(t=>on(el,t,ev=>{if(!set.has(ev.pointerId))return;set.delete(ev.pointerId);sync();}));};
   const zl=$$("rwL");guard(zl);const stick=$$("rwStick");
   const steerDir=ev=>{const a=$$("rwKL").getBoundingClientRect(),b=$$("rwKR").getBoundingClientRect();const mid=(a.right+b.left)/2,dz=Math.max(5,(b.left-a.right)/2);const dx=ev.clientX-mid,q=Math.abs(dx);if(q<=dz)return 0;return Math.sign(dx)*Math.min(1,0.45+0.55*(q-dz)/Math.max(30,b.width*0.75));};   // near the middle = gentle, outer edge = full; slide to ease it
@@ -326,7 +322,6 @@ RWUI.frame=function(S,dt){const mph=Math.abs(S.car.v)*2.237;
   if(S.mode==="drive"&&S.frame%2===0)dial(S,mph);
   if(S.frame%3===0)mini(S);wheelFrame(S,Math.max(dt,0.008));
   signalHud(S);lifeHud(S,mph);speedLines(S,mph,dt);
-  {const b=$$("rwKD"),k=RWS.RW_CARS[S.car.id].bike?2:S.car.v<RWS.SL.v0&&!S.car.sl?1:0;if(b&&S.kdK!==k){S.kdK=k;b.classList.toggle("no",k===2);b.classList.toggle("dim",k===1);}}
   const ob=$$("rwOutB");if(ob){const dis=S.mode==="drive"&&mph>3;if(ob.getAttribute("aria-disabled")!==String(dis))ob.setAttribute("aria-disabled",String(dis));
     const near=S.mode==="walk"&&Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z)<=4.5;ob.classList.toggle("hot",near);const ib=$$("rwInB");if(ib)ib.style.opacity=S.mode==="walk"?(near?1:0.45):1;}
   if(S.coach!=null&&S.coach===0&&S.lastInp&&S.lastInp.gas&&mph>8&&S.t-(S.coachAt||0)>6)RWUI.coachDone(S,0);};
@@ -342,7 +337,7 @@ function speedLines(S,mph,dt){const cv=$$("rwSpd");if(!cv)return;const k=S.rm||S
   for(let i=0;i<n;i++){const p=S.streaks[i];p.r+=dt*(0.6+1.8*k)*(0.4+p.r);if(p.r>1){p.r=Math.random()*0.15;p.a=Math.random()*6.283;}
     const r0=R*(0.36+0.66*p.r),r1=r0+R*(0.07+0.22*k)*(0.3+p.r),c=Math.cos(p.a),s=Math.sin(p.a);
     x.strokeStyle="rgba(255,255,255,"+(0.85*k*Math.min(1,p.r*3)).toFixed(3)+")";x.lineWidth=p.w*(1+p.r);x.beginPath();x.moveTo(cx+c*r0,cy+s*r0);x.lineTo(cx+c*r1,cy+s*r1);x.stroke();}}
-function dial(S,mph){const cv=$$("rwDial");if(!cv)return;const x=cv.getContext("2d"),W=cv.width,c=W/2,r=W*0.42,a0=Math.PI*0.75,a1=Math.PI*2.25,mx=S.ctl.mode==="track"&&(S.car.ck==="hwy"||mph>140)?300:S.ctl.mode==="street"?100:150,tk=mx===100?20:mx===150?30:50,ang=v=>a0+(a1-a0)*Math.min(1,v/mx);
+function dial(S,mph){const cv=$$("rwDial");if(!cv)return;const x=cv.getContext("2d"),W=cv.width,c=W/2,r=W*0.42,a0=Math.PI*0.75,a1=Math.PI*2.25,mx=S.ctl.mode==="track"&&(S.car.ck==="hwy"||mph>140)?350:S.ctl.mode==="street"&&mph<=85&&S.car.ck!=="hwy"?100:150,tk=mx===100?20:mx===150?30:50,ang=v=>a0+(a1-a0)*Math.min(1,v/mx);
   x.clearRect(0,0,W,W);x.beginPath();x.arc(c,c,r+16,0,7);x.fillStyle="rgba(20,23,31,.72)";x.fill();
   x.lineCap="round";x.lineWidth=13;x.strokeStyle="rgba(255,255,255,.14)";x.beginPath();x.arc(c,c,r,a0,a1);x.stroke();
   x.strokeStyle="#ff8c00";x.beginPath();x.arc(c,c,r,a0,Math.max(a0+0.001,ang(mph)));x.stroke();
