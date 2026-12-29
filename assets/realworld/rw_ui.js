@@ -11,7 +11,7 @@ const RW_TEXT={
   coach:["Hold Drive. Press left or right to turn.","Tap Map to pick a place to go.","Let go of Drive to slow down. Then tap Get out to walk."],gotIt:"Got it",
   getOutSlow:"Slow down to get out",
   fix:"Fix car",revHint:"Hold Reverse",fwdHint:"Hold Drive",aid:"Brake help",
-  ctl:{open:"Driving settings",title:"Driving",h:"Driving help",hSub:"0: you do it all. Slide right for more help. At 75 or more, the car keeps its lane and stops at lights.",hMark:"keeps lane, stops at lights",speed:"Speed",speeds:["Street","Sport","Track"],speedSub:["Up to 20 mph over the sign.","Up to 35 mph over the sign.","Full speed on the Ring Road and race track. Sport everywhere else."],spd:"Speed mode",how:"Steer with",wheel:"Wheel",arrows:"Arrows",feel:"Steering feel",feels:["Calm","Normal","Quick"],on:"On",off:"Off",keys:"Keyboard: up arrow drive, down arrow reverse, left and right to steer, space to brake.",done:"Done",swap:{w:"Steer with the wheel",a:"Steer with the arrows"}},limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Park in the yellow box and your car is fixed. It is free.",fuel:"Park beside the pumps and the tank fills up. It is free."},
+  ctl:{open:"Driving settings",title:"Driving",h:"Driving help",hSub:"0: you do it all. Slide right for more help. At 75 or more, the car keeps its lane and stops at lights.",hMark:"keeps lane, stops at lights",speed:"Speed",speeds:["Street","Sport","Track"],speedSub:["135 mph on every street, 200 on the Ring Road.","150 mph on every street, 230 on the Ring Road.","Full speed on the Ring Road and race track. Sport everywhere else."],spd:"Speed mode",how:"Steer with",wheel:"Wheel",arrows:"Arrows",feel:"Steering feel",feels:["Calm","Normal","Quick"],on:"On",off:"Off",keys:"Keyboard: up arrow drive, down arrow reverse, left and right to steer, space to brake.",done:"Done",swap:{w:"Steer with the wheel",a:"Steer with the arrows"}},limit:"Limit",services:{garage:"Garage",fuel:"Petrol station",garage2:"Garage",fuel2:"Petrol station"},svcLine:{garage:"Park in the yellow box and your car is fixed. It is free.",fuel:"Park beside the pumps and the tank fills up. It is free."},
   weather:{auto:"Weather changes by itself",sun:"Sunny day",rain:"Rain: brake earlier",dusk:"Evening: headlights on"},
   life:{fixed:"Good as new",full:"Tank full",low:"Fuel is low. Look for the red P on the map.",empty:"Tank empty. The car still rolls slowly, so head for a petrol station.",speed:"The limit here is #. Ease off a little.",red:"That light was red. Wait for green next time.",goodstop:"You waited for green. Nice.",park:"Neat parking",hole:"Pothole! Steer round the next one."},mph:"mph",rev:"R"};
 const IC={wheel:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.4 10.5l6.3.8M20.6 10.5l-6.3.8M12 14.4V21" fill="none" stroke="currentColor" stroke-width="2"/></svg>',map:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
@@ -183,6 +183,7 @@ body:has(#rw) #topbar{display:none}
 #rw.rw-turning .rw-chip{display:none}#rw.rw-turning .rw-sig{top:calc(var(--tt) + var(--tb) + 10px + var(--st));margin-top:0}#rw.rw-turning .rw-note{top:calc(var(--tt) + var(--tb) + 66px + var(--st));margin-top:0}
 @media (min-width:700px) and (min-height:501px){#rw{--tb:64px}#rw.q-bar{--tt:138px}#rw.q-bar.mo-nv{--tt:158px}#rw #rwTurn svg{width:38px;height:38px}#rw #rwMore{width:64px;height:64px;border-radius:16px}#rwMore svg{width:28px;height:28px}#rw.rw-open .rw-lim{display:none}}
 @media (max-height:500px){#rw,#rw.q-bar,#rw.q-bar.mo-nv{--tt:62px}#rw.rw-turning .rw-sig{top:calc(12px + var(--st))}#rw.rw-turning .rw-note{top:calc(118px + var(--st))}}
+@media (max-height:500px) and (max-width:699px){#rw #rwTurn{left:auto;right:calc(66px + var(--sr));transform:none;top:calc(114px + var(--st))}#rw.rw-turning .rw-note{max-width:160px}}
 `;document.head.appendChild(s);};
 
 /* the wheel: a dark leather rim, three spokes and one orange stripe at the top, so a small turn is easy to see */
@@ -256,7 +257,7 @@ RWUI.bind=function(S){const on=S.on,T=RW_TEXT;S.touch={steer:0,gas:false,brake:f
     if(w.hub)a+=dx/(m.R*0.75)*WH_MAX;else for(let i=0;i<n;i++){const rx=w.x+dx*(i+0.5)/n-m.x,ry=w.y+dy*(i+0.5)/n-m.y;a+=(rx*dy-ry*dx)/n/Math.max(rx*rx+ry*ry,lo*lo);}
     w.a=Math.max(-WH_MAX,Math.min(WH_MAX,a));w.x=ev.clientX;w.y=ev.clientY;sync();};
   const letGo=()=>{S.wh.id=null;const e=$$("rwWh");if(e)e.classList.remove("on");};
-  S.padsHeld=()=>ptr.pads.size>0;S.release=()=>{letGo();S.wh.a=0;for(const k in ptr)ptr[k].clear();sync();};S.sync=sync;
+  S.padsHeld=()=>ptr.pads.size>0;S.release=()=>{letGo();S.wh.a=0;for(const k in ptr)ptr[k].clear();sync();RW.dropSlide();};S.sync=sync;
   // belt and braces for iOS: when a finger's "up" got lost (call, app switch, system swipe) the next touch anywhere clears what no finger is holding
   const fix=ev=>{const T=[...ev.touches],has=id=>{const e=$$(id);return!!e&&T.some(t=>e.contains(t.target));};let ch=0;if(S.wh.id!==null&&S.wh.touch&&!has("rwL")){letGo();ch=1;}{const box=$$("rwPads"),n=box?T.filter(t=>box.contains(t.target)).length:0,mine=[...ptr.pads].filter(q=>q[1].touch);while(mine.length>n){ptr.pads.delete(mine.shift()[0]);ch=1;}}if(ch)sync();};
   ["touchstart","touchend","touchcancel"].forEach(t=>on(window,t,fix,{passive:true,capture:true}));
@@ -302,7 +303,7 @@ RWUI.onKey=function(S,k,e){if(e.repeat&&["e","m","g","c"].includes(k))return tru
 RWUI.walkInput=function(S){if(S.walkHook)return S.walkHook;const k=S.keys;let fx=0,sx=0;if(k.has("arrowup")||k.has("w"))fx+=1;if(k.has("arrowdown")||k.has("s"))fx-=1;if(k.has("arrowleft")||k.has("a"))sx-=1;if(k.has("arrowright")||k.has("d"))sx+=1;
   if(S.stick){fx=-S.stick.y;sx=S.stick.x;}const cy=S.cy||0,f=[Math.sin(cy),Math.cos(cy)],r=[-Math.cos(cy),Math.sin(cy)];
   return{mx:f[0]*fx+r[0]*sx,mz:f[1]*fx+r[1]*sx,run:S.runHeld||k.has("shift")};};
-RWUI.modeChanged=function(S){const w=$$("rw");if(!w)return;w.classList.toggle("rw-walk",S.mode==="walk");w.classList.toggle("rw-drive",S.mode!=="walk");$$("rwDrag").style.display=S.mode==="walk"?"block":"none";$$("rwStick").style.display="none";S.stick=null;S.touch={steer:0,gas:false,brake:false,rev:false};};
+RWUI.modeChanged=function(S){const w=$$("rw");if(!w)return;w.classList.toggle("rw-walk",S.mode==="walk");w.classList.toggle("rw-drive",S.mode!=="walk");$$("rwDrag").style.display=S.mode==="walk"?"block":"none";$$("rwStick").style.display="none";S.stick=null;S.touch={steer:0,gas:false,brake:false,rev:false};RW.dropSlide();};
 RWUI.outIn=function(S){if(S.mode==="drive"){if(Math.abs(S.car.v)*2.237>3){RWUI.toast(S,RW_TEXT.getOutSlow);return;}RW.getOut();RWUI.coachDone(S,2);}else{if(!RW.getIn())RWUI.toast(S,"Walk back to your car");}};
 RWUI.toast=function(S,msg){const t=$$("rwToast");if(!t)return;t.textContent=msg;t.classList.add("on");clearTimeout(S.toastT);S.toastT=setTimeout(()=>{const e=$$("rwToast");if(e)e.classList.remove("on");},2200);};
 RWUI.districtChip=function(S,name){const c=$$("rwChip");if(!c)return;c.textContent=name;c.classList.add("on");clearTimeout(S.chipT);S.chipT=setTimeout(()=>{const e=$$("rwChip");if(e)e.classList.remove("on");},3000);};
@@ -336,7 +337,9 @@ function speedLines(S,mph,dt){const cv=$$("rwSpd");if(!cv)return;const k=S.rm||S
   for(let i=0;i<n;i++){const p=S.streaks[i];p.r+=dt*(0.6+1.8*k)*(0.4+p.r);if(p.r>1){p.r=Math.random()*0.15;p.a=Math.random()*6.283;}
     const r0=R*(0.36+0.66*p.r),r1=r0+R*(0.07+0.22*k)*(0.3+p.r),c=Math.cos(p.a),s=Math.sin(p.a);
     x.strokeStyle="rgba(255,255,255,"+(0.85*k*Math.min(1,p.r*3)).toFixed(3)+")";x.lineWidth=p.w*(1+p.r);x.beginPath();x.moveTo(cx+c*r0,cy+s*r0);x.lineTo(cx+c*r1,cy+s*r1);x.stroke();}}
-function dial(S,mph){const cv=$$("rwDial");if(!cv)return;const x=cv.getContext("2d"),W=cv.width,c=W/2,r=W*0.42,a0=Math.PI*0.75,a1=Math.PI*2.25,mx=S.ctl.mode==="track"&&(S.car.ck==="hwy"||mph>140)?300:S.ctl.mode==="street"?100:150,tk=mx===100?20:mx===150?30:50,ang=v=>a0+(a1-a0)*Math.min(1,v/mx);
+/* the scale: 150 on the streets, 250 on the Ring Road, 350 in Track there. A road that only crosses changes nothing: the new scale has to be right for 2 seconds, unless the needle would run off (job 1229-1518) */
+function dialMax(S,mph){const h=S.car.ck==="hwy",bk=(RWS.RW_CARS[S.car.id]||{}).bike,w=h||mph>152?S.ctl.mode==="track"?350:bk?150:250:150;if(!S.dMx||mph>S.dMx+2)S.dMx=Math.max(w,mph>250?350:mph>150?250:150);if(S.dMx!==w){S.dMt=S.dMt||S.time||performance.now()/1000;if((S.time||performance.now()/1000)-S.dMt>2){S.dMx=w;S.dMt=0;}}else S.dMt=0;return S.dMx;}
+function dial(S,mph){const cv=$$("rwDial");if(!cv)return;const x=cv.getContext("2d"),W=cv.width,c=W/2,r=W*0.42,a0=Math.PI*0.75,a1=Math.PI*2.25,mx=dialMax(S,mph),tk=mx===150?30:50,ang=v=>a0+(a1-a0)*Math.min(1,v/mx);
   x.clearRect(0,0,W,W);x.beginPath();x.arc(c,c,r+16,0,7);x.fillStyle="rgba(20,23,31,.72)";x.fill();
   x.lineCap="round";x.lineWidth=13;x.strokeStyle="rgba(255,255,255,.14)";x.beginPath();x.arc(c,c,r,a0,a1);x.stroke();
   x.strokeStyle="#ff8c00";x.beginPath();x.arc(c,c,r,a0,Math.max(a0+0.001,ang(mph)));x.stroke();
@@ -369,7 +372,7 @@ function mini(S){const cv=$$("rwMini");if(!cv||!S.mapImg)return;const x=cv.getCo
   x.restore();x.fillStyle=S.mode==="walk"?"#ffffff":"#ff8c00";x.beginPath();x.moveTo(c,c-13);x.lineTo(c+9,c+10);x.lineTo(c,c+5);x.lineTo(c-9,c+10);x.closePath();x.fill();x.strokeStyle="#111";x.lineWidth=1.5;x.stroke();}
 
 /* ---------- sheets ---------- */
-RWUI.openSheet=function(S,html,onOpen){const sh=$$("rwSheet");sh.innerHTML='<div class="grab"></div>'+html;sh.classList.add("on");$$("rwScrim").classList.add("on");S.sheet=true;S.touch={steer:0,gas:false,brake:false,rev:false};if(onOpen)onOpen(sh);};
+RWUI.openSheet=function(S,html,onOpen){const sh=$$("rwSheet");sh.innerHTML='<div class="grab"></div>'+html;sh.classList.add("on");$$("rwScrim").classList.add("on");S.sheet=true;S.touch={steer:0,gas:false,brake:false,rev:false};RW.dropSlide();if(onOpen)onOpen(sh);};
 RWUI.closeSheet=function(S){const sh=$$("rwSheet");if(!sh)return;sh.classList.remove("on");$$("rwScrim").classList.remove("on");S.sheet=false;S.paused=false;if(S.onSheetClose){const f=S.onSheetClose;S.onSheetClose=null;f();}};
 RWUI.leaveSheet=function(S){const T=RW_TEXT,out=RW_VER.leave;S.paused=true;RWUI.openSheet(S,'<h2>'+(out?T.leaveQ:T.paused)+'</h2><div class="rw-row"><button class="rw-btn'+(out?'':' ac')+'" id="rwStay">'+(out?T.stay:T.resume)+'</button>'+(out?'<button class="rw-btn ac" id="rwLeave">'+T.leave+'</button>':'')+'</div>'+(S.mode==="drive"?'<button class="rw-link" id="rwBack">'+T.backRoad+'</button>':''),sh=>{
   sh.querySelector("#rwStay").onclick=()=>RWUI.closeSheet(S);if(out)sh.querySelector("#rwLeave").onclick=()=>{try{RW.stop();}catch(e){}renderCircuits();};const b=sh.querySelector("#rwBack");if(b)b.onclick=()=>{RW.backOnRoad();RWUI.closeSheet(S);};});};
@@ -381,7 +384,7 @@ RWUI.garage=function(S){if(window.RWMO&&RW.on("money"))return RWMO.shop(S,"ride"
       RW.switchCar(id).then(ok=>{S.paused=false;if(!ok){sp.textContent=topOf(RWS.RW_CARS[id]);RWUI.toast(S,T.loadFail);return;}RWUI.closeSheet(S);RWUI.toast(S,T.nowDriving+RWS.RW_CARS[id].name);});});});};
 
 /* ---------- big map + fast travel ---------- */
-RWUI.mapOpen=function(S){const m=$$("rwMap");m.classList.add("on");const tt=$$("rwToast");if(tt)tt.classList.remove("on");S.mapOn=true;S.paused=true;S.touch={steer:0,gas:false,brake:false,rev:false};RWUI.coachDone(S,1);
+RWUI.mapOpen=function(S){const m=$$("rwMap");m.classList.add("on");const tt=$$("rwToast");if(tt)tt.classList.remove("on");S.mapOn=true;S.paused=true;S.touch={steer:0,gas:false,brake:false,rev:false};RW.dropSlide();RWUI.coachDone(S,1);
   const far=S.mode==="walk"&&Math.hypot(S.walk.x-S.car.x,S.walk.z-S.car.z)>150;$$("rwBring").style.display=far?"flex":"none";
   const cv=$$("rwMapC"),r=cv.getBoundingClientRect(),dp=Math.min(2,devicePixelRatio||1);cv.width=Math.round(r.width*dp);cv.height=Math.round(r.height*dp);const x=cv.getContext("2d"),B=S.M.bounds,K=S.mapK;
   const top=S.Q?(r.width<600?108:92):70,pad=12,aw=r.width-pad*2,ah=r.height-top-pad-(r.width<600?222:r.width<1000?142:90),s=Math.min(aw/((B[2]-B[0])),ah/((B[3]-B[1]))),ox=pad+(aw-(B[2]-B[0])*s)/2,oy=top+(ah-(B[3]-B[1])*s)/2;

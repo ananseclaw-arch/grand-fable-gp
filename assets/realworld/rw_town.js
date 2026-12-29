@@ -68,7 +68,7 @@ D.close=function(S,drive){const b=S.tb,t=S.tw;if(!b)return;TW.end(t);const ch=t.
  if(b.far&&drive){const p=RWMO.byId(S,"town");RWUI.goThere(S,p);}else{const m=RWMO.me(S);S.cam.position.set(m.x-Math.sin(m.yaw)*9,5,m.z-Math.cos(m.yaw)*9);if(S.mode==="drive")try{GPA.startEngine();}catch(e){}}};
 /* the land has changed under the car or the feet: back to the nearest street */
 function free(S){const c=S.car,W=S.W,L=RWS.RW_CARS[c.id];if(TW.inside(c.x,c.z,26)){const p=Math.sin(c.yaw)*L.len*0.35,q=Math.cos(c.yaw)*L.len*0.35;if([-1,0,1].some(k=>RWS.surfaceAt(W,c.x+p*k,c.z+q*k)!=="road"||RWS.blockedAt(W,c.x+p*k,c.z+q*k,L.w/2))){const l=RWS.nearestLanePoint(W,c.x,c.z,{noHwy:true});if(l){Object.assign(c,{x:l.x,z:l.z,yaw:l.yaw,v:0,yawRate:0,stuck:false,stuckT:0,rev:false,pin:null,stuckX:null,ck:null,vc:null,aidA:null,guide:null,thin:false});S.cy=c.yaw;}}}
- const w=S.walk;if(S.mode==="walk"&&w&&TW.inside(w.x,w.z,2)&&RWS.blockedAt(W,w.x,w.z,0.4)){const l=RWS.nearestLanePoint(W,w.x,w.z,{noHwy:true});if(l){w.x=l.x-Math.cos(l.yaw)*4.4;w.z=l.z+Math.sin(l.yaw)*4.4;w.yaw=l.yaw;w.v=0;S.cy=l.yaw;}}}
+ const w=S.walk;if(S.mode==="walk"&&w&&!(window.RWJD&&RWJD.up(S))&&TW.inside(w.x,w.z,2)&&RWS.blockedAt(W,w.x,w.z,0.4)){const l=RWS.nearestLanePoint(W,w.x,w.z,{noHwy:true});if(l){w.x=l.x-Math.cos(l.yaw)*4.4;w.z=l.z+Math.sin(l.yaw)*4.4;w.yaw=l.yaw;w.v=0;S.cy=l.yaw;}}}
 
 /* ---------- camera: tilted, north at the top; on a wide screen the avenue is at the bottom instead, because the land is long ---------- */
 const wide=()=>innerWidth>innerHeight*1.05,TILT=0.98;
