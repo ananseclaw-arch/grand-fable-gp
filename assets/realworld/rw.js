@@ -519,11 +519,12 @@ function simStep(S,dt){const W=S.W;
     const mph=Math.abs(S.car.v)*2.237;try{GPA.engine(S.car.rf*0.85+Math.min(1,mph/Math.max(80,(S.car.vc||0)*2.237))*0.15,Math.max(inp.gas||0,(inp.rev||0)*0.6)*(S.car.aidNow?0.3:1),S.car.latA>9?Math.min(1,(S.car.latA-9)/4):0,mph<2&&!inp.gas&&!inp.rev);}catch(x){}
     if(S.car.stuck&&!S.stuckShown){S.stuckShown=true;RWUI.stuck(S,true);}if(!S.car.stuck&&S.stuckShown&&Math.abs(S.car.v)>2){S.stuckShown=false;RWUI.stuck(S,false);}if(S.stuckShown&&!S.car.stuck&&!S.car.pin&&Math.abs(S.car.v)>1){S.stuckShown=false;RWUI.stuck(S,false);}}
   else if(S.fall)RWMO.fallStep(S,dt);
-  else{navStep(S);const m=RWUI.walkInput(S);const prevYaw=S.walk.yaw;RWS.walkerStep(W,S.walk,m,dt,{cars:[{x:S.car.x,z:S.car.z,yaw:S.car.yaw,len:RWS.RW_CARS[S.car.id].len,w:RWS.RW_CARS[S.car.id].w}].concat(S.TR.cars)});S.walk.turn=RWS.angWrap(S.walk.yaw-prevYaw)/Math.max(dt,1e-3)*0.1;}
+  else{navStep(S);const m=RWUI.walkInput(S);if(!(window.RWJD&&RWJD.step(S,m,dt))){const prevYaw=S.walk.yaw;RWS.walkerStep(W,S.walk,m,dt,{cars:[{x:S.car.x,z:S.car.z,yaw:S.car.yaw,len:RWS.RW_CARS[S.car.id].len,w:RWS.RW_CARS[S.car.id].w}].concat(S.TR.cars)});S.walk.turn=RWS.angWrap(S.walk.yaw-prevYaw)/Math.max(dt,1e-3)*0.1;}}
   if(S.blend>0)S.blend-=dt;
   const px=S.mode==="walk"?S.walk.x:S.car.x,pz=S.mode==="walk"?S.walk.z:S.car.z;
-  RWS.trafficStep(S.TR,W,dt,{player:S.mode==="drive"?S.car:{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:0},walker:S.mode==="walk"?S.walk:null});
-  if(S.PD.folk)RWF.step(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,parked:S.mode==="walk"?S.car:null,cx:px,cz:pz,cars:S.TR.cars,walker:S.mode==="walk"?S.walk:null,view:{x:S.cam.position.x,z:S.cam.position.z,yaw:S.cy||0}});else RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;if(S.life&&window.RWL)RWL.step(S,dt);if(S.Q)RWQV.step(S,dt);
+  const foot=S.mode==="walk"&&!(window.RWJD&&RWJD.up(S))?S.walk:null;   // high up with the jet pack nobody down there makes way for him
+  RWS.trafficStep(S.TR,W,dt,{player:S.mode==="drive"?S.car:{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:0},walker:foot});
+  if(S.PD.folk)RWF.step(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,parked:S.mode==="walk"?S.car:null,cx:px,cz:pz,cars:S.TR.cars,walker:foot,view:{x:S.cam.position.x,z:S.cam.position.z,yaw:S.cy||0}});else RWS.pedStep(S.PD,W,dt,{car:S.mode==="drive"?S.car:null,cx:px,cz:pz});S.pedHits=S.PD.hits;S.walkerHits=S.TR.walkerHits;if(S.life&&window.RWL)RWL.step(S,dt);if(S.Q)RWQV.step(S,dt);
   // district name chip
   const D=S.W.home&&S.W.home.lot(px,pz)?{id:"home",name:RWMO.T.words.home||"Home"}:RWS.districtAt(S.M,px,pz);if(D.id!==S.district){S.district=D.id;RWUI.districtChip(S,D.name);}}
 

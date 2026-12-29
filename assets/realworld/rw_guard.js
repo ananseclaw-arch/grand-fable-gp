@@ -22,7 +22,7 @@ const idOf=a=>{const n=O.IDS[a.i%4];return RWP.A&&RWP.A.by[n]?n:O.SUB[a.i%4];};
 const V=new THREE.Vector3(),FR=new THREE.Frustum(),PM=new THREE.Matrix4(),SP=new THREE.Sphere(V,1.3);
 function ctx(S){const wk=S.mode==="walk",m=wk?S.walk:S.car,k=RWS.RW_CARS[S.car.id]||RWS.RW_CARS.suv,c=S.gdS.c||(S.gdS.c={W:S.W,me:{},car:{},view(x,z){V.set(x,1,z);const d=Math.hypot(x-S.cam.position.x,z-S.cam.position.z);return d<200&&FR.intersectsSphere(SP);}});
  if(S.gdS.fr!==S.frame){S.gdS.fr=S.frame;S.cam.updateMatrixWorld();FR.setFromProjectionMatrix(PM.multiplyMatrices(S.cam.projectionMatrix,S.cam.matrixWorldInverse));}
- c.walk=wk;Object.assign(c.me,{x:m.x,z:m.z,yaw:m.yaw,v:m.v||0});Object.assign(c.car,{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:wk?0:S.car.v,yawRate:wk?0:S.car.yawRate||0,len:k.len,w:k.w});c.cam=S.cam.position;c.TR=S.TR;c.PD=S.PD;c.others=null;c.threat=null;if(O.hook.ctx)O.hook.ctx(S,c);return c;}
+ c.walk=wk;if(!(c.me.x!=null&&window.RWJD&&RWJD.up(S)))/* up in the air: they wait where he took off */Object.assign(c.me,{x:m.x,z:m.z,yaw:m.yaw,v:m.v||0});Object.assign(c.car,{x:S.car.x,z:S.car.z,yaw:S.car.yaw,v:wk?0:S.car.v,yawRate:wk?0:S.car.yawRate||0,len:k.len,w:k.w});c.cam=S.cam.position;c.TR=S.TR;c.PD=S.PD;c.others=null;c.threat=null;if(O.hook.ctx)O.hook.ctx(S,c);return c;}
 O.ctx=ctx;
 const live=S=>S&&S.gd&&S.gd.mode!=="off";
 wrapF(RWF,"step",(g,a)=>{const S=RW.S;if(!S||!S.gd||a[0]!==S.PD)return g.apply(RWF,a);const[PD,,dt,x]=a,q=S.gd;if(!live(S)){S.TR.xo=null;const r=g.apply(RWF,a);day(S);if(S.gdS.back&&S.t>0.4&&RWP.ready(S)){S.gdS.back=0;/* they were with him when he left */pack(S).then(()=>{if(RW.S===S&&S.gd.on&&!live(S)){const c=ctx(S);G.call(S.gd,c);if(c.walk)G.settle(S.gd,c);}});}return r;}
