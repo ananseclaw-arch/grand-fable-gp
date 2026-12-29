@@ -170,7 +170,7 @@ function step(W,Q,car,dt,ctx){ctx=ctx||{};const kind=Q.real?47:40;/* slow enough
   if(Q.state!=="active")return;
   if(Q.count>0){const a=Math.ceil(Q.count);Q.count-=dt;const b=Math.ceil(Math.max(0,Q.count));if(a!==b)say(Q,"count",{n:b});return;}
   Q.t+=dt;const c=Q.cur,g=q.marks[c.id].st[Q.stage],s=Q.st;
-  if(car.latA>9)Q.smooth-=0.06*dt;if(Q.lastV-Math.abs(car.v)>7*dt&&Math.abs(car.v)*MPH>42)Q.smooth-=0.12*dt;Q.lastV=Math.abs(car.v);Q.smooth=clamp(Q.smooth,0,1);
+  {const bk=(R.RW_CARS[car.id]||{}).bike;/* the cars hold and brake harder now (job 1229-1518): what the help does by itself is still smooth driving */if(car.latA>(bk?9:11.5))Q.smooth-=0.06*dt;if(Q.lastV-Math.abs(car.v)>(bk?7:12.5)*dt&&Math.abs(car.v)*MPH>42)Q.smooth-=0.12*dt;}Q.lastV=Math.abs(car.v);Q.smooth=clamp(Q.smooth,0,1);
   if(c.clock==="hard"&&Q.t>limitOf(c.id,Q.real)){Q.state="timeup";Q.goal=null;say(Q,"timeup",{id:c.id});return;}
   let ok=0;
   if(s.k==="stop"){if(Math.hypot(g.x-car.x,g.z-car.z)<g.r&&m<2.5){Q.stopT+=dt;if(Q.stopT>0.8)ok=1;}else Q.stopT=0;}

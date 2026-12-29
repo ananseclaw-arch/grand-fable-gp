@@ -203,7 +203,7 @@ function refreshFurniture(S,x,z){if(S.X)return S.X.refreshFurniture(S,x,z);const
   [F.tree.t,F.tree.c,F.lamp.p,F.lamp.a,F.lamp.h,F.bench.b,F.bin.b].forEach(m=>{m.instanceMatrix.needsUpdate=true;});if(F.tree.c.instanceColor)F.tree.c.instanceColor.needsUpdate=true;S.furnCount=t+l+b+n;}
 
 /* ---------- districts: files load by distance, build in time slices (<= 4 ms a frame), hide when far, free after 20 s far ---------- */
-function districtTick(S,x,z,dt){const lo=S.lo,LOAD=lo?450:700,HIDE=lo?520:780,FREE=1500;
+function districtTick(S,x,z,dt){const lo=S.lo,fast=S.mode==="drive"&&Math.abs(S.car.v)>50,LOAD=lo?fast?700:450:fast?1100:700,HIDE=lo?fast?780:520:fast?1180:780,FREE=1500;/* fast cars and flying: the parts of town ahead are ready sooner (job 1229-1518) */
   S.M.districts.forEach(D=>{const st=S.dist[D.id]||(S.dist[D.id]={state:"none",far:0,group:null});const b=D.bounds,dx=Math.max(b[0]-x,0,x-b[2]),dz=Math.max(b[1]-z,0,z-b[3]),d=Math.hypot(dx,dz);st.d=d;
     if(d<LOAD&&st.state==="none"){st.state="loading";const def=RW.defs[D.id];if(def)st.state="queued";else{const e=document.createElement("script");e.src=(window.GP_RW?GP_RW.dir:"assets/realworld/")+D.file+"?v="+((window.GP_RW&&GP_RW.v)||1);e.onload=()=>{st.state=RW.defs[D.id]?"queued":"none";};e.onerror=()=>{st.state="failed";};document.head.appendChild(e);}}
     if(st.state==="queued"){st.state="building";st.group=new THREE.Group();st.group.name="d_"+D.id;S.scene.add(st.group);st.gen=RW.defs[D.id].build(kit(S,st.group,D));}
@@ -329,7 +329,7 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
   const d=cfg.d*(1+0.3*rk);let tx=c.x-Math.sin(S.cy)*d,tz=c.z-Math.cos(S.cy)*d,ty=c.y+cfg.h*(1+0.55*rk);
   if(S.Q&&mode!=="hood"){const J=RWQV.cam(S,dt);if(J){const wd=cam.aspect>1?5:2.4;tx+=Math.cos(S.cy)*wd*J;tz-=Math.sin(S.cy)*wd*J;ty+=((cam.aspect>1?1.5:2.3)-ty)*J;}}
   if(mode==="hood"){cam.position.set(c.x+Math.sin(c.yaw)*0.4,c.y+cfg.h,c.z+Math.cos(c.yaw)*0.4);cam.lookAt(c.x+Math.sin(ly)*30,c.y+cfg.h-0.6,c.z+Math.cos(ly)*30);}
-  else{const k=1-Math.exp(-dt*9),mx=S.camX==null?0:c.x-S.camX,mz=S.camX==null?0:c.z-S.camZ;if(Math.abs(mx)<12&&Math.abs(mz)<12){cam.position.x+=mx;cam.position.z+=mz;}cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
+  else{const k=1-Math.exp(-dt*9),mx=S.camX==null?0:c.x-S.camX,mz=S.camX==null?0:c.z-S.camZ;if(Math.abs(mx)<30&&Math.abs(mz)<30){cam.position.x+=mx;cam.position.z+=mz;}cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;
     const p=RWS.pushOut(S.W,cam.position.x,cam.position.z,0.6);cam.position.x+=p.px;cam.position.z+=p.pz;
     const la=dk?4-3.2*Math.min(1,Math.abs(dk)/0.45):4;/* sideways: look nearer to the car, so it stays in the middle of a narrow screen */cam.lookAt(c.x+Math.sin(ly)*la*back,c.y+cfg.look,c.z+Math.cos(ly)*la*back);}
   S.camX=c.x;S.camZ=c.z;if(cam.fov!==60){cam.fov+=(60-cam.fov)*Math.min(1,dt*3);if(Math.abs(cam.fov-60)<0.05)cam.fov=60;cam.updateProjectionMatrix();}}
@@ -339,9 +339,9 @@ function camUpdate(S,dt){const cam=S.cam,c=S.car;if(S.camLock)return;if(S.mode==
    at iPad size, so the city gets a cheaper version: the scene is still drawn straight to the screen as before (same colours, anti-aliasing,
    24-bit depth, tone mapping once), and
    - glow = soft halos drawn IN the scene at the lit traffic lamps and round the sun (screen blend: bright things can't wash out; walls hide them);
-   - blur = only the left and right edge strips below the skyline, laid over the picture from a copy of the last frames' strips (nothing is copied below 120 mph).
+   - blur = only the left and right edge strips below the skyline, laid over the picture from a copy of the last frames' strips (nothing is copied below 150 mph).
    Switches: ?glow=0 / ?sblur=0 in the address, RW.setLook({glow,blur}) while running; Low quality = both off; stepDown() drops them first. */
-const FX={lamp:0.75,sun:1,from:120,full:250,len:0.1,mix:0.5,side:0.17};
+const FX={lamp:0.75,sun:1,from:150,full:280,len:0.1,mix:0.5,side:0.17};
 function fxFlag(n){try{return new URLSearchParams(location.search).get(n)!=="0";}catch(e){return true;}}
 function fxInit(S){S.fx={glow:!S.lo&&fxFlag("glow"),blur:!S.lo&&fxFlag("sblur"),k:0,w:0,h:0,o:null,ready:0,lost:false,drawn:false,halo:null,sun:null};}
 function fxGlowBuild(S){const T=S.T,F=S.fx,n=S.sig.slots.length,add={transparent:true,depthWrite:false,fog:false,toneMapped:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneMinusDstColorFactor,blendDst:T.OneFactor};
@@ -375,7 +375,7 @@ function fxSize(S,w,h){const T=S.T,F=S.fx,O=F.o;F.w=w;F.h=h;F.ready=0;if(O.tex)O
   const t=O.tex=new T.DataTexture(null,w,h,T.RGBFormat);t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;S.renderer.initTexture(t);   // RGB: the canvas has no alpha, and GL refuses to copy RGB into RGBA
   O.m.uniforms.tCol.value=t;O.m.uniforms.uAsp.value=w/h;}
 function fxDispose(S){const F=S&&S.fx,O=F&&F.o;if(!O)return;F.o=null;F.drawn=false;F.ready=0;O.m.dispose();O.quad.geometry.dispose();if(O.tex)O.tex.dispose();}
-/* how strong the edge blur is right now, 0..1: only while really driving forward above 120 mph with no map or sheet open */
+/* how strong the edge blur is right now, 0..1: only while really driving forward above 150 mph with no map or sheet open */
 function fxBlurWant(S){if(!S.fx.blur||S.rm||S.mode!=="drive"||S.paused||S.mapOn||S.sheet||S.car.rev)return 0;return Math.max(0,Math.min(1,(S.car.v*2.237-FX.from)/(FX.full-FX.from)));}
 /* keep nearby traffic lights sharp: up to 4 soft holes in the blur, at the lamps' places on the screen */
 function fxSignals(S){const O=S.fx.o,U=O.m.uniforms.uS.value,c=S.car,near=[];if(S.sig)for(const H of S.sig.heads)for(let b=1;b<H.slots.length;b+=3){const s=S.sig.slots[H.slots[b]],dx=s.x-c.x,dz=s.z-c.z,d=dx*dx+dz*dz;if(d<150*150&&dx*Math.sin(c.yaw)+dz*Math.cos(c.yaw)>-4)near.push([d,s]);}
