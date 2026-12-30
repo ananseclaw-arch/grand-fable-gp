@@ -89,7 +89,8 @@ M.people=function(d){const t=T[d.type],n=1+((d.v>>2)&3),out=[];for(let i=0;i<n;i
 const PARCEL=["a parcel","a letter","a box of keys","a bag of buttons","a sheet of music","a lunch box","a library book","a set of photos"];
 M.errandOf=function(list,d){if(((d.v>>6)&3)!==0||!list)return null;const ppl=M.people(d),who=ppl[ppl.length-1],cands=M.around(list,d.x,d.z,220).filter(o=>o!==d&&o.type!==d.type&&Math.hypot(o.x-d.x,o.z-d.z)>45);
  if(!cands.length)return null;cands.sort((a,b)=>Math.hypot(a.x-d.x,a.z-d.z)-Math.hypot(b.x-d.x,b.z-d.z)||(a.id<b.id?-1:1));const to=cands[Math.floor(hsh(d.z+9,d.x)*Math.min(4,cands.length))];
- const dist=Math.hypot(to.x-d.x,to.z-d.z);return{who:who.i,from:d.id,to:to.id,item:PARCEL[(d.v>>8)%PARCEL.length],pay:Math.min(12,3+Math.round(dist/40))};};
+ const dist=Math.hypot(to.x-d.x,to.z-d.z);return{who:who.i,from:d.id,to:to.id,item:PARCEL[(d.v>>8)%PARCEL.length],pay:M.payOf(dist)};};
+M.payOf=dist=>M.ADULT&&M.ADULT.pay?M.ADULT.pay(dist):Math.min(12,3+Math.round(dist/40));   // the grown-up game pays like its other jobs
 /* ---------- the save: P.rw.rm ---------- */
 const int=(v,lo,hi,dflt)=>{v=Number(v);return Number.isFinite(v)&&v>=lo&&v<=hi?Math.floor(v):dflt;},obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:{};
 M.ITEMS=(()=>{const s=new Set();for(const k in T)for(const it of T[k].items)s.add(it.id);return s;})();
@@ -98,7 +99,7 @@ M.load=function(raw){raw=obj(raw);const s={v:1,bag:[],got:{},met:{},err:null,err
  if(Array.isArray(raw.bag))for(const e of raw.bag){const o=obj(e),n=int(o.n,1,99,0);if(typeof o.id==="string"&&(M.ITEMS.has(o.id)||(M.ADULT&&M.ADULT.items&&M.ADULT.items.has(o.id)))&&n&&s.bag.length<M.BAG&&!s.bag.some(b=>b.id===o.id))s.bag.push({id:o.id,n});}
  for(const k in obj(raw.got)){const v=int(raw.got[k],1,0x3fff,0);if(v&&/^[a-z]\d+(_\d+)?$/.test(k)&&Object.keys(s.got).length<4000)s.got[k]=v;}
  for(const k in obj(raw.met)){const v=int(raw.met[k],1,15,0);if(v&&/^[a-z]\d+(_\d+)?$/.test(k)&&Object.keys(s.met).length<4000)s.met[k]=v;}
- const e=obj(raw.err);if(typeof e.from==="string"&&typeof e.to==="string"&&e.from!==e.to&&typeof e.item==="string"&&e.item.length<40)s.err={from:e.from,to:e.to,item:e.item,pay:int(e.pay,1,50,3)};
+ const e=obj(raw.err);if(typeof e.from==="string"&&typeof e.to==="string"&&e.from!==e.to&&typeof e.item==="string"&&e.item.length<40)s.err={from:e.from,to:e.to,item:e.item,pay:int(e.pay,1,500,3)};
  s.errs=int(raw.errs,0,1e6,0);s.vis=int(raw.vis,0,1e6,0);return s;};
 M.dump=s=>({v:1,bag:s.bag,got:s.got,met:s.met,err:s.err,errs:s.errs,vis:s.vis});
 M.item=(type,id)=>{const t=T[type];return t&&t.items.find(i=>i.id===id)||null;};
