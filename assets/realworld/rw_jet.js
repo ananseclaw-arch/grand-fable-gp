@@ -51,12 +51,12 @@ wrapF(RWUI,"onKey",(g,a)=>{const[S,k,e]=a;if(k==="b"&&S.mode==="walk"&&S.jet&&!S
 
 /* ---------- the camera: calm, a little behind and above, never inside a building ---------- */
 wrapF(RWMO,"cam",(g,a)=>{const[S,dt]=a;if(!O.on(S)||S.mode!=="walk"||!(S.jet.q.air||S.jet.q.roof)&&!(S.jet.cam>0))return g.apply(RWMO,a);const j=S.jet,q=j.q,w=S.walk,c=S.cam,X=j.X,fly=q.air||q.roof;if(!fly){j.cam-=dt;if(!(j.cam>0))return g.apply(RWMO,a);}else j.cam=0.5;
- const tall=c.aspect<1,want=q.air?(tall?6.6:5.8)+w.v*0.045:5,ly=w.y+1.25,hy=w.y+2.300+(q.air?0.5:0);
+ const tall=c.aspect<1,want=q.air?(tall?6.6:5.8)+w.v*(1.8/J.C.fast):5,ly=w.y+1.25,hy=w.y+2.300+(q.air?0.5:0);
  const room=yaw=>{const s=Math.sin(yaw),k=Math.cos(yaw);let d=0.9;for(;d<want;d+=0.35){const x=w.x-s*(d+0.35),z=w.z-k*(d+0.35),y=ly+(hy-ly)*(d+0.35)/want;if(J.near(X,x,z,0.35,o=>o.t>y-0.35&&o.b<y+0.35))break;}return Math.min(d,want);};
  let d=room(S.cy);if(d<want-1&&!S.camDrag){/* a wall behind him: the camera swings to the side with more room */if(S.frame%6===0||j.sw==null){j.sw=0;let b=d+0.7;for(let o=0.2;o<2.4;o+=0.2)for(const g of[j.sd||1,-(j.sd||1)]){const r=room(S.cy+g*o);if(r>b){b=r;j.sw=g*o;}if(b>=want)break;}if(j.sw)j.sd=Math.sign(j.sw);}S.cy+=j.sw*Math.min(1,dt*2.500);j.sw*=1-Math.min(1,dt*2.500);}else j.sw=null;
  const sy=Math.sin(S.cy),cy=Math.cos(S.cy);d=Math.max(d,1.7);j.cd=j.cd==null?d:d<j.cd?j.cd+(d-j.cd)*Math.min(1,dt*14):j.cd+(d-j.cd)*Math.min(1,dt*2.200);d=j.cd;const y=Math.max(ly+(hy-ly)*Math.min(1,d/want+0.15),J.ground(X,w.x-sy*d,w.z-cy*d)+0.6),k=1-Math.exp(-dt*(S.blend>0?4:11));
  j.px=j.px==null||Math.hypot(w.x-j.px,w.z-j.pz)>12?0:1;if(j.px){c.position.x+=w.x-j.lx;c.position.z+=w.z-j.lz;c.position.y+=(w.y-j.ly)*0.9;}j.px=j.lx=w.x;j.pz=j.lz=w.z;j.ly=w.y;
- c.position.x+=(w.x-sy*d-c.position.x)*k;c.position.y+=(y-c.position.y)*k;c.position.z+=(w.z-cy*d-c.position.z)*k;const f=q.air?cl(w.v/40,0,1)*1.8:0;c.lookAt(w.x+sy*f,w.y+1.15-(q.vy<-1?0.35:0),w.z+cy*f);const fov=(q.air?60:58)+(S.rm?0:cl(w.v/40,0,1)*4);if(Math.abs(c.fov-fov)>0.02){c.fov+=(fov-c.fov)*Math.min(1,dt*2);c.updateProjectionMatrix();}return true;});
+ c.position.x+=(w.x-sy*d-c.position.x)*k;c.position.y+=(y-c.position.y)*k;c.position.z+=(w.z-cy*d-c.position.z)*k;const f=q.air?cl(w.v/J.C.fast,0,1)*1.8:0;c.lookAt(w.x+sy*f,w.y+1.15-(q.vy<-1?0.35:0),w.z+cy*f);const fov=(q.air?60:58)+(S.rm?0:cl(w.v/J.C.fast,0,1)*4);if(Math.abs(c.fov-fov)>0.02){c.fov+=(fov-c.fov)*Math.min(1,dt*2);c.updateProjectionMatrix();}return true;});
 
 /* ---------- how he looks: the pose, the pack, the flame ---------- */
 const BN={lu:7,lf:8,ru:11,rf:12,lt:14,ls:15,rt:18,rs:19};
@@ -73,7 +73,7 @@ function model(S){const M=[],g=[],col=[],nor=[],idx=[];const put=(geo,x,y,z,c)=>
  const A=new THREE.Group();A.name="rwJet";A.add(P,F);A.userData.F=F;A.rotation.order="YXZ";A.visible=false;S.scene.add(A);return A;}
 const hOf=S=>{const A=window.RWP&&RWP.A,m=A&&(A.by[RWP.ME]||A.by.m12);return m?m.h:1.72;};
 /* the arms hold two grips by his hips, the legs hang; in fast flight he leans into it and the legs trail */
-function pose(S,q,w){const t=S.t,f=cl(w.v/40,0,1),fw=q.vx*Math.sin(w.yaw)+q.vz*Math.cos(w.yaw),lean=cl(0.10+Math.max(0,fw)/40*0.82-(q.vy<-2?0.06:0),-0.1,0.95),sw=Math.sin(t*2.100)*0.06*(1-f),dr=Math.sin(t*2.700)*0.05*(1-f),up=cl(q.vy/9,-1,1),tr=0.1+f*0.10-up*0.05;
+function pose(S,q,w){const t=S.t,f=cl(w.v/J.C.fast,0,1),fw=q.vx*Math.sin(w.yaw)+q.vz*Math.cos(w.yaw),lean=cl(0.10+Math.max(0,fw)/J.C.fast*0.82-(q.vy<-2?0.06:0),-0.1,0.95),sw=Math.sin(t*2.100)*0.06*(1-f),dr=Math.sin(t*2.700)*0.05*(1-f),up=cl(q.vy/J.C.up,-1,1),tr=0.1+f*0.10-up*0.05;
  return{pitch:lean,roll:-(w.turn||0)*1.2,head:-lean*0.75,b:{lu:[0.30,-0.93,0.02],lf:[0.10,-0.55,0.83],ru:[-0.30,-0.93,0.02],rf:[-0.10,-0.55,0.83],lt:[0.09,-1,0.10+sw-f*0.12],ls:[0.05,-1,-tr-0.18+dr],rt:[-0.09,-1,0.20-sw-f*0.24],rs:[-0.05,-1,-tr-0.34-dr]}};}
 function dust(S,n){const w=S.walk,X=S.jet.X;if(!S.pt||!window.RWL||w.y-J.under(X,w.x,w.z,w.y).y>5)return;for(let i=0;i<n;i++){const a=Math.random()*PI*2;RWL.kit.puff(S,{d:1,x:w.x+Math.cos(a)*0.3,y:w.y+0.08,z:w.z+Math.sin(a)*0.3,vx:Math.cos(a)*1.700,vy:0.25,vz:Math.sin(a)*1.700,s:0.3,gs:1.1,c:[0.62,0.60,0.57],a:0.22,T:0.8,dr:1.8});}}
 wrapF(RWP,"frame",(g,a)=>{const[S,dt]=a,j=S.jet;if(!j||!j.q||S.mode!=="walk"){if(S.RU&&S.RU.uUp)S.RU.uUp.value=0;if(j&&j.G)j.G.visible=false;if(j&&j.sh)j.sh.visible=false;return g.apply(RWP,a);}
